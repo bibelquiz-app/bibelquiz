@@ -124,3 +124,8 @@ a.earned { background: #fff3cc; } a.earned:hover { background: #ffedb0; }
 .badges { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; } .badges .card { margin: 0; padding: 1.1rem; display: flex; flex-direction: column; } .badge p { margin: .3rem 0 auto; } .badge progress { margin: .7rem 0 .25rem; } .badge > span { margin-top: .3rem; }
 .pips { display: flex; gap: .3rem; margin-bottom: .7rem; } .pips i { width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--line); } .pips .on { background: var(--sun); box-shadow: none; }
 @media (max-width: 350px) { .badges { grid-template-columns: 1fr; } }
+
+/* Impressum, Datenschutz, Fußzeile */
+.check { display: flex; gap: .75rem; align-items: flex-start; font-weight: 400; } input[type=checkbox] { appearance: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; flex: none; border-width: 2px; border-radius: 9px; cursor: pointer; } input[type=checkbox]:checked { border-color: var(--petrol); background: var(--petrol) url(check.svg) center / 20px no-repeat; }
+footer { display: flex; justify-content: center; gap: 1.5rem; margin-top: 2.2rem; font-size: .925rem; } footer a { color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; }
+.legal ul { padding-left: 1.2rem; margin: .6rem 0; } .legal li + li { margin-top: .35rem; } .legal a { overflow-wrap: anywhere; } .legal h1 + .card { margin-top: 1rem; }

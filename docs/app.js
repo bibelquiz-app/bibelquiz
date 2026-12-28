@@ -1,6 +1,7 @@
 import * as backend from './backend.js';
 import { books, categories, passage } from './bibel.js';
 import { action, ask, form, h, toast } from './lib.js';
+import { footer, imprintView, privacyView } from './rechtliches.js';
 
 const { rpc } = backend;
 
@@ -134,6 +135,8 @@ function authView(intro) {
         email(),
         h('label', null, isNew ? 'Passwort (mindestens 8 Zeichen)' : 'Passwort', h('input', { name: 'password', type: 'password', required: true, minLength: 8, autocomplete: isNew ? 'new-password' : 'current-password' })),
         isNew && h('p', { className: 'small muted' }, 'Deine E-Mail-Adresse brauchst du nur zum Anmelden und für ein neues Passwort. Andere sehen sie nicht.'),
+        isNew && h('label', { className: 'check' }, h('input', { type: 'checkbox', required: true }), h('span', null, 'Ich bin mindestens 16 Jahre alt, oder meine Eltern sind mit der Anmeldung einverstanden.')),
+        isNew && h('p', { className: 'small muted' }, 'Was mit deinen Daten passiert, steht unter ', h('a', { href: '#/datenschutz' }, 'Datenschutz'), '. Dein Spielername muss nicht dein echter Name sein.'),
         'error', h('p', null, h('button', { className: 'wide' }, isNew ? 'Konto anlegen' : 'Anmelden'))),
       h('div', { className: 'row' }, to(isNew ? 'login' : 'register', isNew ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'), !isNew && to('forgot', 'Passwort vergessen?')));
   };
@@ -383,7 +386,7 @@ async function questionFormView(id) {
       await (q ? rpc('revise_question', { p_id: q.id, p_question: fields.read() }) : rpc('submit_question', { p_question: fields.read() }));
       toast('Danke! Deine Frage wird jetzt geprüft.');
       go('#/fragen');
-    }, fields.el, 'error', h('button', { className: 'wide go' }, 'Zur Prüfung senden')),
+    }, fields.el, h('p', { className: 'small muted' }, 'Bitte formuliere deine Frage selbst. Mit dem Absenden erlaubst du, dass sie dauerhaft im Quiz verwendet und bei Bedarf angepasst wird.'), 'error', h('button', { className: 'wide go' }, 'Zur Prüfung senden')),
   ];
 }
 async function reviewView() {
@@ -470,6 +473,7 @@ async function profileView() {
 }
 
 // ---------- Navigation ----------
+const PUBLIC = { '#/impressum': imprintView, '#/datenschutz': privacyView };
 const ROUTES = [
   [/^#\/solo$/, soloView, 0], [/^#\/spielen\/(\d+)$/, playView, 0], [/^#\/spiel\/(\d+)$/, gameView, 0],
   [/^#\/freunde$/, friendsView, 1], [/^#\/fragen$/, questionsView, 2], [/^#\/frage\/(neu|\d+)$/, questionFormView, 2],
@@ -495,8 +499,8 @@ async function render(options) {
   const reset = hash === '#/passwort' && user;
   let content;
   try {
-    drawNav(found?.[2] ?? 0);
-    content = reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](found[0][1]) : await homeView();
+    drawNav(PUBLIC[hash] ? -1 : found?.[2] ?? 0);
+    content = PUBLIC[hash] ? [!user && h('p', null, h('a', { href: '#/' }, 'Zurück zur Anmeldung')), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](found[0][1]) : await homeView();
   } catch (e) {
     if (nr !== current) return;
     if (e.login) { await backend.logout(); user = null; return render(); }
@@ -504,7 +508,7 @@ async function render(options) {
     content = h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), h('div', { className: 'row' }, h('button', { onclick: render }, 'Erneut versuchen'), h('a', { href: '#/' }, 'Zur Startseite')));
   }
   if (nr !== current || !content) return;
-  app.replaceChildren(...[content].flat(Infinity).filter(Boolean));
+  app.replaceChildren(...[content, !/^#\/spielen/.test(hash) && footer()].flat(Infinity).filter(Boolean));
   if (!quiet) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
 }
 addEventListener('hashchange', async () => { if (user && /^#\/(profil|)$/.test(location.hash)) await refreshUser().catch(() => {}); render(); });
