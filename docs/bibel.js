@@ -79,6 +79,12 @@ export const categories = [
   { id: 'mose', name: 'Fünf Bücher Mose' }, { id: 'geschichte', name: 'Geschichte Israels' }, { id: 'weisheit', name: 'Psalmen & Weisheit' },
   { id: 'propheten', name: 'Propheten' }, { id: 'evangelien', name: 'Evangelien' }, { id: 'apostel', name: 'Apostel, Briefe & Offenbarung' },
 ];
+/** Themen quer durch die Bibel. Eine Frage kann keins, eins oder mehrere haben (wie quiz.topics() in der Datenbank). */
+export const topics = [
+  { id: 'zeit', name: 'Zeiten & Zahlen' }, { id: 'orte', name: 'Orte & Länder' }, { id: 'natur', name: 'Tiere & Pflanzen' },
+  { id: 'frauen', name: 'Frauen der Bibel' }, { id: 'familie', name: 'Familie' }, { id: 'koenige', name: 'Könige & Berufe' },
+  { id: 'wunder', name: 'Wunder & Zeichen' }, { id: 'worte', name: 'Bekannte Bibelworte' },
+];
 
 /** Elberfelder und Schlachter 2000 nebeneinander. Nur Links: Die Verstexte sind urheberrechtlich geschützt. */
 const TRANSLATIONS = 'ELB.SLT';

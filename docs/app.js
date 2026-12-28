@@ -1,7 +1,8 @@
 import * as backend from './backend.js';
-import { books, categories, passage } from './bibel.js';
+import { books, categories, passage, topics } from './bibel.js';
 import { canInstall, installCard, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
+import { wrongAnswers } from './vorschlaege.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
 
 const { rpc } = backend;
@@ -12,7 +13,7 @@ let user;
 let cleanup = [];
 let current = 0;
 
-const catName = (id) => categories.find((c) => c.id === id)?.name ?? 'Gemischt';
+const catName = (id) => [...categories, ...topics].find((c) => c.id === id)?.name ?? 'Gemischt';
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 async function refreshUser() { user = await backend.loadUser(); }
@@ -71,8 +72,9 @@ function showAnswer(a) {
 }
 const answersHint = 'Tippe auf eine Frage, um die Lösung und die Bibelstelle zu sehen.';
 const num = (n) => Number(n).toLocaleString('de-DE');
-const chips = (name, options, cat) => h('div', { className: 'chips' }, options.map(([value, text], i) =>
-  h('label', cat ? { cat: value } : null, h('input', { type: 'radio', name, value, checked: i === 0 }), h('span', null, text))));
+const chips = (name, options, cat, first = 0) => h('div', { className: 'chips' }, options.map(([value, text], i) =>
+  h('label', cat ? { cat: value } : null, h('input', { type: 'radio', name, value, checked: i === first }), h('span', null, text))));
+const topicTags = (q) => q.topics?.length > 0 && h('p', { className: 'small muted' }, `Themen: ${q.topics.map(catName).join(', ')}`);
 
 const optionList = (q) => h('ul', { className: 'olist' }, q.options.map((o, i) =>
   h('li', { className: i === q.correct ? 'ok' : '' }, i === q.correct ? `✓ ${o}` : o)));
@@ -99,6 +101,40 @@ function questionFields(q, place) {
   chapter.onchange = () => { fillVerses(); load(); };
   from.onchange = () => { fillTo(); load(); };
   to.onchange = load;
+  // Vorschläge füllen nur leere Felder und ersetzen nur unveränderte eigene Vorschläge, nie selbst Getipptes.
+  const suggested = new Map(); // Eingabefeld → eingesetzter Text
+  const shown = new Set();
+  const hint = h('p', { className: 'small muted', role: 'status' }, 'Noch in Erprobung: Nicht jeder Vorschlag passt.');
+  const label = h('span', null, 'Falsche Antworten vorschlagen');
+  const suggest = h('button', { type: 'button', className: 'plain wide' }, label, h('span', { className: 'beta' }, 'Beta'));
+  suggest.onclick = () => {
+    const right = options.find((o) => o.radio.checked);
+    if (!right?.input.value.trim()) {
+      hint.textContent = 'Trage zuerst die richtige Antwort ein und markiere sie.';
+      const field = right?.input ?? options.find((o) => o.input.value.trim())?.radio ?? options[0].input;
+      field.focus();
+      return;
+    }
+    const wrong = options.filter((o) => o !== right).map((o) => o.input);
+    const open = wrong.filter((i) => !i.value.trim() || i.value === suggested.get(i));
+    if (!open.length) { hint.textContent = 'Alle Felder sind schon ausgefüllt. Leere ein Feld, dann schlage ich dafür etwas vor.'; return; }
+    const kept = wrong.filter((i) => !open.includes(i)).map((i) => i.value);
+    const ask = (avoid) => wrongAnswers({ question: text.value, answer: right.input.value, book: Number(book.value), avoid: [...kept, ...avoid] });
+    let ideas = ask(shown);
+    if (ideas.length < open.length) { // alles durch: wieder von vorn, aber nicht mit dem, was gerade dasteht
+      shown.clear();
+      const now = open.map((i) => i.value).filter(Boolean);
+      ideas = [...ideas, ...ask([...now, ...ideas])];
+    }
+    if (!ideas.length) {
+      hint.textContent = suggested.size ? 'Mehr passende Vorschläge habe ich hier leider nicht.' : 'Dazu fällt mir leider nichts Passendes ein. Am besten klappt es, wenn die Antwort kurz ist: eine Person, ein Ort, ein Tier oder eine Zahl.';
+      return;
+    }
+    open.forEach((input, i) => { if (ideas[i]) { input.value = ideas[i]; suggested.set(input, ideas[i]); shown.add(ideas[i]); } });
+    hint.textContent = 'Du kannst alles noch ändern. Prüfe bitte, dass wirklich nur eine Antwort stimmt.';
+    label.textContent = 'Andere vorschlagen';
+  };
+  const themes = topics.map((t) => h('label', { cat: t.id }, h('input', { type: 'checkbox', value: t.id, checked: q?.topics?.includes(t.id) ?? false }), h('span', null, t.name)));
   const at = q ?? place;
   if (at) {
     book.value = at.book; fillChapters(); chapter.value = at.chapter; fillVerses(); from.value = at.verseFrom; fillTo(); to.value = at.verseTo; load();
@@ -107,11 +143,14 @@ function questionFields(q, place) {
     el: h('div', null,
       h('label', null, 'Frage', text),
       h('fieldset', null, h('legend', null, 'Vier Antworten – markiere die richtige'),
-        options.map((o) => h('div', { className: 'option' }, o.radio, o.input))),
+        options.map((o) => h('div', { className: 'option' }, o.radio, o.input)),
+        h('div', { className: 'suggest' }, suggest, hint)),
       h('fieldset', null, h('legend', null, 'Bibelstelle, die die Antwort belegt'),
         h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', chapter), h('label', null, 'Von Vers', from), h('label', null, 'Bis Vers', to)), preview),
+      h('fieldset', null, h('legend', null, 'Passende Themen (freiwillig)'), h('p', { className: 'small muted' }, 'Du kannst mehrere antippen.'), h('div', { className: 'chips' }, themes)),
       h('fieldset', null, h('label', null, 'Erklärung (freiwillig)', explanation))),
     read: () => ({
+      topics: themes.map((l) => l.firstChild).filter((i) => i.checked).map((i) => i.value),
       text: text.value, options: options.map((o) => o.input.value), correct: options.findIndex((o) => o.radio.checked), explanation: explanation.value,
       book: Number(book.value), chapter: Number(chapter.value), verseFrom: Number(from.value), verseTo: Number(to.value),
     }),
@@ -220,7 +259,8 @@ const soloView = () => [
   h('p', { className: 'muted' }, 'Bis zu 10 Fragen, 30 Sekunden pro Frage. Schwere Fragen und schnelle Antworten bringen mehr Punkte.'),
   form(null, startSolo,
     h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer']])),
-    h('fieldset', null, h('legend', null, 'Kategorie'), chips('category', [['', 'Alle'], ...categories.map((c) => [c.id, c.name])], true)),
+    h('fieldset', null, h('legend', null, 'Kategorie'), chips('category', [['', 'Alle'], ...categories.map((c) => [c.id, c.name])], true),
+      h('p', { className: 'small muted' }, 'Oder ein Thema quer durch die Bibel'), chips('category', topics.map((c) => [c.id, c.name]), true, -1)),
     'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
   h('p', null, h('a', { className: 'btn wide plain', href: '#/rueckblick' }, 'Falsch beantwortete Fragen ansehen')),
 ];
@@ -519,7 +559,7 @@ async function reviewView() {
       if (own && user.role !== 'admin') return h('article', { className: 'card' }, h('h3', null, q.text), h('p', { className: 'muted' }, 'Deine eigene Frage prüft jemand anderes.'));
       const body = h('div');
       let fields = null;
-      const draw = () => body.replaceChildren(...(fields ? [fields.el] : [h('h3', null, q.text), optionList(q), verses(q), ...(q.explanation ? [h('p', null, q.explanation)] : [])]));
+      const draw = () => body.replaceChildren(...(fields ? [fields.el] : [h('h3', null, q.text), optionList(q), verses(q), topicTags(q) || '', ...(q.explanation ? [h('p', null, q.explanation)] : [])]));
       draw();
       return h('article', { className: 'card' },
         h('div', { className: 'row' }, h('span', { className: 'tag' }, `Von ${q.author}`), h('button', { className: 'link', onclick: (e) => { fields = fields ? null : questionFields(q); e.target.textContent = fields ? 'Änderungen verwerfen' : 'Bearbeiten'; draw(); } }, 'Bearbeiten')),
@@ -567,10 +607,10 @@ async function profileView() {
         goal ? [h('progress', { max: goal, value: b[key], 'aria-label': name }), h('span', { className: 'small' }, `${num(b[key])} von ${num(goal)}`)] : h('span', { className: 'small' }, 'Alles erreicht'));
     })),
     h('h2', null, 'Dein Fortschritt'),
-    h('p', { className: 'muted' }, 'So viele Fragen je Bereich hast du schon richtig beantwortet.'),
-    h('div', { className: 'card' }, progress.map((p) => h('div', { className: 'progress', cat: p.id },
+    h('p', { className: 'muted' }, 'So viele Fragen je Bereich hast du schon richtig beantwortet. Eine Frage kann auch zu mehreren Themen zählen.'),
+    [['Bereiche der Bibel', categories], ['Themen', topics]].map(([title, group]) => h('div', { className: 'card' }, h('h3', null, title), progress.filter((p) => group.some((c) => c.id === p.id)).map((p) => h('div', { className: 'progress', cat: p.id },
       h('div', { className: 'row' }, h('span', null, catName(p.id)), h('b', null, `${p.known} von ${p.total}`)),
-      h('progress', { max: p.total || 1, value: p.known, 'aria-label': catName(p.id) })))),
+      h('progress', { max: p.total || 1, value: p.known, 'aria-label': catName(p.id) }))))),
     team && [h('h2', null, 'Prüf-Team'), h('div', { className: 'card' },
       team.map((t) => h('div', { className: 'row' }, h('span', null, t.name, h('span', { className: 'muted' }, t.role === 'admin' ? ' (Admin)' : '')),
         t.role === 'reviewer' && h('button', { className: 'link', onclick: action(async () => { await rpc('set_reviewer', { p_name: t.name, p_reviewer: false }); await render(); }) }, 'Entfernen'))),

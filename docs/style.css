@@ -7,12 +7,14 @@
   --petrol: #0b5563; --sun: #ffc933; --sun-ink: #2f2500;
   --right: #14784c; --wrong: #c0304a;
   --mose: #2a5fc4; --geschichte: #a04d0f; --weisheit: #7443b8; --propheten: #b52f5a; --evangelien: #14784c; --apostel: #0b6b7a; --gemischt: #465a66;
+  --zeit: #8a5a00; --orte: #1f6f8b; --natur: #4d7311; --frauen: #a83a86; --familie: #a8432f; --koenige: #5a4fc0; --wunder: #00756a; --worte: #4b5b8c;
   --cat: var(--petrol);
   --r-l: 28px; --r-m: 18px; --shadow: 0 1px 2px #10303a0f, 0 8px 24px #10303a12;
   --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
 }
 [data-cat=mose] { --cat: var(--mose) } [data-cat=geschichte] { --cat: var(--geschichte) } [data-cat=weisheit] { --cat: var(--weisheit) }
 [data-cat=propheten] { --cat: var(--propheten) } [data-cat=evangelien] { --cat: var(--evangelien) } [data-cat=apostel] { --cat: var(--apostel) } [data-cat=gemischt] { --cat: var(--gemischt) }
+[data-cat=zeit] { --cat: var(--zeit) } [data-cat=orte] { --cat: var(--orte) } [data-cat=natur] { --cat: var(--natur) } [data-cat=frauen] { --cat: var(--frauen) } [data-cat=familie] { --cat: var(--familie) } [data-cat=koenige] { --cat: var(--koenige) } [data-cat=wunder] { --cat: var(--wunder) } [data-cat=worte] { --cat: var(--worte) }
 
 * { box-sizing: border-box; }
 html { color-scheme: light; }
@@ -62,7 +64,7 @@ input[type=radio] { appearance: none; width: 30px; height: 30px; min-height: 0; 
 .ref { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .7rem; } .ref label { margin: 0; min-width: 0; } .ref label:first-child { grid-column: 1 / -1; }
 .error { color: var(--wrong); font-weight: 500; } .error:empty { display: none; }
 .inline { display: flex; gap: .6rem; margin-top: .4rem; } .inline input { margin: 0; min-width: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: .5rem; } .chips label { margin: 0; position: relative; } .chips input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; } .chips label { margin: 0; position: relative; } .chips input:is([type=radio], [type=checkbox]) { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .chips span { display: inline-flex; align-items: center; min-height: 46px; padding: .5rem 1.1rem; background: var(--card); border-radius: 999px; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--line); }
 .chips :checked + span { background: var(--cat); color: #fff; font-weight: 600; box-shadow: none; } .chips :focus-visible + span { outline: 3px solid var(--sun); outline-offset: 2px; }
 summary { cursor: pointer; font-weight: 500; min-height: 28px; }
@@ -158,3 +160,6 @@ button.mark { min-height: 0; padding: 0; position: relative; } button.mark::afte
 .answered summary { display: flex; align-items: center; gap: .8rem; min-height: 56px; padding: .45rem 0; line-height: 1.35; list-style: none; overflow-wrap: break-word; } .answered summary::-webkit-details-marker { display: none; }
 .answered summary > :nth-child(2) { flex: 1; min-width: 0; } .answered .mark { flex: none; } .answered summary svg { width: 1.2rem; height: 1.2rem; flex: none; color: var(--muted); } .answered[open] summary svg { transform: rotate(180deg); }
 .olist .bad { color: var(--wrong); }
+.chips + p { margin: 1rem 0 .6rem; }
+.beta { margin-left: .6rem; padding: .1rem .6rem; border-radius: 999px; background: var(--sun); color: #10303a; font-size: .8rem; font-weight: 700; flex: none; }
+.suggest { margin-top: .9rem; } .suggest p:empty { display: none; }
