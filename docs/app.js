@@ -29,7 +29,7 @@ function verses(place) {
 
 /** Kästchen je Frage; mit open(i) lassen sich beantwortete antippen. */
 function marks(list, count, who, open) {
-  const label = { true: ['✓', 'right', 'richtig'], false: ['✗', 'wrong', 'falsch'], verdeckt: ['?', '', 'noch verdeckt'], zeit: ['–', '', 'Zeit abgelaufen'], null: ['', '', 'offen'] };
+  const label = { true: ['✓', 'right', 'richtig'], false: ['✗', 'wrong', 'falsch'], verdeckt: ['?', '', 'noch verdeckt'], zeit: ['–', '', 'Zeit abgelaufen'], skip: ['–', '', 'übersprungen'], null: ['', '', 'offen'] };
   const items = Array.from({ length: count }, (_, i) => label[list?.[i] ?? null]);
   if (open) {
     return h('div', { className: 'marks', role: 'group', 'aria-label': who }, items.map(([sign, cls, text], i) => (list?.[i] == null ? h('span', { className: 'mark' })
@@ -54,15 +54,15 @@ const backLink = (href, text) => h('a', { className: 'back', href }, icon('back'
 const opened = new Set();
 const answerId = (a) => `antwort-${a.id}`;
 function answerItem(a) {
-  const [sign, cls, text] = a.correct ? ['✓', 'right', 'Richtig'] : a.chosen == null ? ['–', '', 'Zeit abgelaufen'] : ['✗', 'wrong', 'Falsch'];
+  const [sign, cls, text] = a.correct ? ['✓', 'right', 'Richtig'] : a.chosen == null ? ['–', '', a.skipped ? 'Übersprungen' : 'Zeit abgelaufen'] : ['✗', 'wrong', 'Falsch'];
   return h('details', { className: 'card answered', id: answerId(a), open: opened.has(a.id), ontoggle: (e) => { if (e.target.open) opened.add(a.id); else opened.delete(a.id); } },
     h('summary', null, h('span', { className: `mark ${cls}`, role: 'img', 'aria-label': text }, sign), h('span', null, a.text), icon('down')),
     h('ul', { className: 'olist' }, a.options.map((o, i) => h('li', { className: i === a.correctOption ? 'ok' : i === a.chosen ? 'bad' : '' },
       i === a.correctOption ? `✓ ${o}` : i === a.chosen ? `✗ ${o}` : o, i === a.chosen && h('span', { className: 'small muted' }, ' (deine Antwort)')))),
-    a.chosen == null && h('p', { className: 'muted' }, 'Hier war die Zeit um.'),
+    a.chosen == null && h('p', { className: 'muted' }, a.skipped ? 'Diese Frage hast du übersprungen.' : 'Hier war die Zeit um.'),
     verses(a), a.explanation && h('p', null, a.explanation),
     h('div', { className: 'row' }, strength(a.difficulty), a.points > 0 && h('span', { className: 'plus' }, `+${plural(a.points, 'Punkt', 'Punkte')}`)),
-    authorLine(a.author), report(a.questionId));
+    authorLine(a.author), h('div', { className: 'row' }, bookmark(a), report(a.questionId)));
 }
 function showAnswer(a) {
   const el = a && document.getElementById(answerId(a));
@@ -263,19 +263,21 @@ const soloView = () => [
     h('fieldset', null, h('legend', null, 'Kategorie'), chips('category', [['', 'Alle'], ...categories.map((c) => [c.id, c.name])], true),
       h('p', { className: 'small muted' }, 'Oder ein Thema quer durch die Bibel'), chips('category', topics.map((c) => [c.id, c.name]), true, -1)),
     'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
-  h('p', null, h('a', { className: 'btn wide plain', href: '#/rueckblick' }, 'Falsch beantwortete Fragen ansehen')),
+  h('p', null, h('a', { className: 'btn wide plain', href: '#/rueckblick' }, 'Falsche und gemerkte Fragen ansehen')),
 ];
 
-let onlyWrong = true;
+let filter = 'wrong';
 async function reviewAnswersView() {
   const list = h('div');
-  const buttons = [[true, 'Nicht gewusst'], [false, 'Alle']].map(([value, text]) => h('label', null,
-    h('input', { type: 'radio', name: 'filter', checked: value === onlyWrong, onchange: () => { onlyWrong = value; load().catch((e) => toast(e.message)); } }), h('span', null, text)));
+  const buttons = [['wrong', 'Nicht gewusst'], ['marked', 'Gemerkt'], ['all', 'Alle']].map(([value, text]) => h('label', null,
+    h('input', { type: 'radio', name: 'filter', checked: value === filter, onchange: () => { filter = value; load().catch((e) => toast(e.message)); } }), h('span', null, text)));
   const load = async () => {
-    const wrong = onlyWrong;
-    const answers = await rpc('get_answers', { p_game: null, p_wrong: wrong });
-    if (wrong !== onlyWrong) return;
-    list.replaceChildren(h('p', { className: 'small muted' }, !answers.length ? (wrong ? 'Hier ist gerade nichts offen. Stark!' : 'Du hast noch keine Fragen beantwortet.')
+    const mode = filter;
+    const wrong = mode === 'wrong';
+    const answers = await rpc('get_answers', { p_game: null, p_wrong: wrong, p_marked: mode === 'marked' });
+    if (mode !== filter) return;
+    const play = async () => { again = play; readingText = null; go(`#/spielen/${await rpc('start_marked')}`); };
+    list.replaceChildren(...(mode === 'marked' && answers.length ? [h('p', null, h('button', { className: 'wide go', onclick: action(play) }, 'Gemerkte Fragen spielen'))] : []), h('p', { className: 'small muted' }, mode === 'marked' ? (answers.length ? 'Deine gemerkten Fragen.' : 'Tippe unter einer Lösung auf „Merken“, dann findest du die Frage hier wieder.') : !answers.length ? (wrong ? 'Hier ist gerade nichts offen. Stark!' : 'Du hast noch keine Fragen beantwortet.')
       : wrong ? 'Sobald du eine Frage später richtig beantwortest, verschwindet sie hier.' : 'Deine letzten Fragen, die neuesten zuerst.'), ...answers.map(answerItem));
   };
   await load();
@@ -301,7 +303,7 @@ async function playView(id) {
     sent = true;
     clearInterval(tick);
     run.pause();
-    buttons.forEach((b) => { b.disabled = true; });
+    [...buttons, skip].forEach((b) => { if (b) b.disabled = true; });
     let r;
     try { r = await rpc('answer_question', { p_id: id, p_play: q.playId, p_option: optionId }); } catch (e) {
       after.replaceChildren(h('div', { className: 'card solution' }, h('p', { className: 'error' }, e.message), h('button', { className: 'wide', onclick: render }, 'Erneut versuchen')));
@@ -312,21 +314,26 @@ async function playView(id) {
       if (o === r.correctOptionId) { b.classList.add('right'); b.append(h('span', { 'aria-label': 'richtig' }, '✓')); }
       else if (o === optionId) { b.classList.add('wrong'); b.append(h('span', { 'aria-label': 'falsch' }, '✗')); }
     });
-    const late = optionId == null || r.late;
+    const late = !r.skipped && (optionId == null || r.late);
+    if (skip) skip.remove();
+    steps[q.nr - 1].className = r.correct ? 'right' : late || r.skipped ? 'none' : 'wrong';
     const next = h('button', { className: 'wide', onclick: render }, q.nr < q.of ? 'Nächste Frage' : 'Zum Ergebnis');
     after.replaceChildren(h('section', { className: 'card solution' },
-      h('h2', { className: 'verdict' }, late ? 'Die Zeit ist um' : r.correct ? 'Richtig!' : 'Leider falsch', r.points > 0 && h('span', { className: 'plus' }, `+${plural(r.points, 'Punkt', 'Punkte')}`)),
-      late && h('p', { className: 'muted' }, 'Das zählt nicht als falsch und ändert die Schwierigkeit nicht.'),
+      h('h2', { className: 'verdict' }, r.skipped ? 'Übersprungen' : late ? 'Die Zeit ist um' : r.correct ? 'Richtig!' : 'Leider falsch', r.points > 0 && h('span', { className: 'plus' }, `+${plural(r.points, 'Punkt', 'Punkte')}`)),
+      (late || r.skipped) && h('p', { className: 'muted' }, 'Das zählt nicht als falsch und ändert die Schwierigkeit nicht.'),
       r.correct && !r.points && h('p', { className: 'muted' }, r.own ? 'Für eigene Fragen gibt es keine Punkte.' : 'Diese Frage hattest du heute schon, deshalb gibt es keine Punkte.'),
       r.goalReached && h('p', { className: 'notice' }, h('b', null, 'Tagesziel geschafft!'), ' 5 Punkte extra für dich.'),
       r.newStage && h('p', { className: 'notice' }, h('b', null, `Du hast Stufe ${r.newStage} erreicht!`)),
       verses(r), r.explanation && h('p', null, r.explanation),
       h('div', { className: 'row facts' }, strength(r.difficulty), r.percent != null && h('span', { className: 'small muted' }, `${r.percent} % wussten es`)),
       authorLine(r.author),
-      next, h('div', { className: 'row' }, !r.own && like(r), report(r.questionId))));
+      next, h('div', { className: 'row' }, !r.own && like(r), bookmark(r), report(r.questionId))));
     next.focus({ preventScroll: true });
     after.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
+  // Verlauf der Runde: ein Strich je Frage
+  const steps = Array.from({ length: q.of }, (_, i) => h('i', { className: i === q.nr - 1 ? 'now' : { true: 'right', false: 'wrong', null: '' }[q.marks[i]] ?? 'none' }));
+  const skip = q.kind === 'solo' && h('button', { className: 'link skip', onclick: () => answer(0) }, 'Überspringen');
   const buttons = q.options.map((o) => h('button', { className: 'answer', onclick: () => answer(o.id) }, h('span', null, o.text)));
   const draw = () => {
     const left = Math.max(0, end - performance.now());
@@ -337,6 +344,7 @@ async function playView(id) {
     if (!left) answer(null);
   };
   const tick = setInterval(draw, 200);
+  if (q.msLeft > 0) draw();
   cleanup.push(() => clearInterval(tick));
 
   const leave = async () => {
@@ -349,10 +357,25 @@ async function playView(id) {
     h('div', { cat: q.category },
       h('div', { className: 'question' },
         h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), strength(q.difficulty)),
+        h('div', { className: 'steps', 'aria-hidden': 'true' }, steps),
         h('h1', null, q.text), worth, timer),
-      h('div', { className: 'answers' }, buttons)),
+      h('div', { className: 'answers' }, buttons, skip)),
     after,
   ];
+}
+/** Merken und wieder lösen; gemerkte Fragen stehen unter „Deine Antworten“. */
+function bookmark(a) {
+  const text = h('span');
+  const button = h('button', { className: 'link like', onclick: async () => {
+    a.marked = !a.marked;
+    draw();
+    button.disabled = true;
+    try { await rpc('set_bookmark', { p_question: a.questionId, p_on: a.marked }); } catch (e) { a.marked = !a.marked; draw(); toast(e.message); }
+    button.disabled = false;
+  } }, icon('bookmark'), text);
+  const draw = () => { text.textContent = a.marked ? 'Gemerkt' : 'Merken'; button.classList.toggle('kept', a.marked); button.setAttribute('aria-pressed', String(a.marked)); };
+  draw();
+  return button;
 }
 function like(r) {
   const button = h('button', { className: 'link like', disabled: r.liked, onclick: async () => {
@@ -518,10 +541,11 @@ async function inviteView(code) {
 
 // ---------- Fragen ----------
 async function questionsView() {
-  const list = await rpc('my_questions');
+  const [list] = await Promise.all([rpc('my_questions'), fresh]);
   const names = { pending: 'Wird geprüft', approved: 'Im Spiel', rejected: 'Zurückgegeben', retired: 'Nicht mehr im Spiel' };
   return [
     h('h1', null, 'Deine Fragen'),
+    user.role !== 'user' && h('a', { className: `card check-link ${user.toReview ? 'turn' : ''}`, href: '#/pruefen' }, icon('check'), h('span', null, h('b', null, 'Fragen prüfen'), h('br'), h('span', { className: 'muted' }, user.toReview ? `${plural(user.toReview, 'Frage wartet', 'Fragen warten')} auf dich` : 'Alles geprüft')), icon('next')),
     h('p', { className: 'muted' }, 'Alle Fragen im Quiz kommen von Spielerinnen und Spielern. Jede wird einmal geprüft, bevor sie ins Spiel kommt.'),
     h('ul', { className: 'card rewards' }, [['+15', 'wenn deine Frage ins Spiel kommt'], ['+5', 'extra für die erste Frage zu einem Kapitel'], ['+1', 'jedes Mal, wenn jemand Neues sie beantwortet'], ['+1', 'für jedes Lob']].map(([p, t]) => h('li', null, h('b', null, p), t))),
     h('p', null, h('a', { className: 'btn wide go', href: '#/frage/neu' }, 'Frage vorschlagen')),
@@ -635,18 +659,30 @@ async function profileView() {
 // ---------- Navigation ----------
 const PUBLIC = { '#/impressum': imprintView, '#/datenschutz': privacyView, '#/installieren': installView };
 const HOME = ['#/', 'Startseite'];
-// Adresse, Ansicht, Menüpunkt, wohin „Zurück“ führt
+// Adresse, Ansicht, Menüpunkt (0 Freunde, 1 Spielen, 2 Fragen, -1 keiner), wohin „Zurück“ führt
 const ROUTES = [
-  [/^#\/solo$/, soloView, 0, HOME], [/^#\/spielen\/(\d+)$/, playView, 0], [/^#\/spiel\/(\d+)$/, gameView, 0, HOME], [/^#\/rueckblick$/, reviewAnswersView, 0, HOME], [/^#\/lesen$/, readingView, 0, HOME],
-  [/^#\/freunde$/, friendsView, 1], [/^#\/fragen$/, questionsView, 2],
+  [/^#\/solo$/, soloView, 1, HOME], [/^#\/spielen\/(\d+)$/, playView, 1], [/^#\/spiel\/(\d+)$/, gameView, 1, HOME], [/^#\/rueckblick$/, reviewAnswersView, 1, HOME], [/^#\/lesen$/, readingView, 1, HOME],
+  [/^#\/freunde$/, friendsView, 0], [/^#\/fragen$/, questionsView, 2],
   [/^#\/frage\/(neu|\d+)$/, questionFormView, 2, ['#/fragen', 'Deine Fragen']], [/^#\/frage\/(neu)\/(\d+)\/(\d+)$/, questionFormView, 2, ['#/lesen', 'Bibellese']],
-  [/^#\/pruefen$/, reviewView, 3], [/^#\/profil$/, profileView, 4],
+  [/^#\/pruefen$/, reviewView, 2, ['#/fragen', 'Deine Fragen']], [/^#\/profil$/, profileView, -1, HOME],
 ];
+// Die Leiste bleibt immer stehen; nur die Markierung gleitet zum gewählten Punkt.
+const pill = h('i', { className: 'pill' });
+const tabs = [['#/freunde', 'Freunde', 'friends'], ['#/', 'Spielen', 'play'], ['#/fragen', 'Fragen', 'question']].map(([href, name, symbol]) => {
+  const count = h('span', { className: 'n', hidden: true });
+  return { count, link: h('a', { href }, icon(symbol), name, count) };
+});
+nav.append(pill, ...tabs.map((t) => t.link));
 function drawNav(active) {
-  const items = [['#/', 'Spielen', 'play'], ['#/freunde', 'Freunde', 'friends', user?.myTurns], ['#/fragen', 'Fragen', 'question'], user?.role !== 'user' && ['#/pruefen', 'Prüfen', 'check', user?.toReview], ['#/profil', 'Profil', 'person']];
   nav.hidden = !user;
-  const links = h('div', null, items.flatMap((it, i) => (it ? [h('a', { href: it[0], 'aria-current': i === active ? 'page' : null }, icon(it[2]), it[1], it[3] > 0 && h('span', { className: 'n' }, String(it[3])))] : [])));
-  if (links.innerHTML !== nav.innerHTML) nav.replaceChildren(...links.childNodes);
+  if (active >= 0) nav.style.setProperty('--at', active);
+  pill.classList.toggle('off', active < 0);
+  const counts = [user?.myTurns, 0, user?.role !== 'user' && user?.toReview];
+  tabs.forEach(({ link, count }, i) => {
+    if (i === active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    count.hidden = !(counts[i] > 0);
+    count.textContent = counts[i] > 0 ? String(counts[i]) : '';
+  });
 }
 // Nicht aktualisieren, solange jemand etwas eintippt oder eine Rückfrage offen ist.
 const busy = () => document.querySelector('dialog') || [...app.querySelectorAll('input:not([type=radio]), textarea')].some((el) => el.value || el === document.activeElement);
@@ -654,6 +690,7 @@ function poll(ms) {
   const timer = setInterval(() => { if (!document.hidden && !busy()) render({ quiet: true }); }, ms);
   cleanup.push(() => clearInterval(timer));
 }
+const appear = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) app.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }); };
 // Zuletzt gezeigte Hauptseiten: erscheinen beim Wechsel sofort und werden ausgetauscht, sobald neue Daten da sind.
 const pages = new Map();
 const TABS = ['#/', '#/freunde', '#/fragen', '#/profil'];
@@ -666,7 +703,7 @@ async function render(options) {
   const invite = hash.match(/^#\/einladung\/([\w-]+)$/);
   const found = ROUTES.map(([re, ...rest]) => [hash.match(re), ...rest]).find((r) => r[0]);
   const reset = hash === '#/passwort' && user;
-  const active = PUBLIC[hash] ? -1 : found?.[2] ?? 0;
+  const active = PUBLIC[hash] ? -1 : found?.[2] ?? 1;
   let content;
   if (!user) pages.clear();
   try {
@@ -675,6 +712,7 @@ async function render(options) {
       app.replaceChildren(...pages.get(hash));
       scrollTo(0, 0);
       app.focus({ preventScroll: true });
+      appear();
       quiet = true;
     }
     content = PUBLIC[hash] ? [backLink('#/', user ? 'Startseite' : 'Zur Anmeldung'), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](...found[0].slice(1)) : await homeView();
@@ -687,17 +725,19 @@ async function render(options) {
   if (nr !== current || !content) return;
   if (!hash.startsWith('#/spielen')) drawNav(active);
   if (found?.[3] && user) content = [backLink(...found[3]), content];
+  if (user && TABS.includes(hash) && hash !== '#/profil') content = [h('a', { className: 'avatar me', href: '#/profil', 'aria-label': 'Dein Profil' }, [...user.name][0].toUpperCase()), content];
   const page = h('div', null, content, !/^#\/spielen/.test(hash) && footer());
   // Hat sich nichts geändert oder tippt gerade jemand, bleibt die Seite stehen (kein Ruckeln beim Scrollen).
   if (!quiet || (page.innerHTML !== app.innerHTML && !busy())) app.replaceChildren(...page.childNodes);
   if (user && TABS.includes(hash)) pages.set(hash, [...app.childNodes]);
-  if (!quiet) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
+  if (!quiet) { if (options?.moved) appear(); scrollTo(0, 0); app.focus({ preventScroll: true }); }
 }
 addEventListener('hashchange', () => {
-  fresh = user && /^#\/(profil|lesen|freunde|)$/.test(location.hash) ? refreshUser().catch(() => {}) : null;
+  fresh = user && /^#\/(profil|lesen|freunde|fragen|)$/.test(location.hash) ? refreshUser().catch(() => {}) : null;
   render({ moved: true });
 });
 // Langes Drücken auf Knöpfe und Menüpunkte soll weder ein Menü öffnen noch etwas verschieben.
+addEventListener('touchstart', () => {}, { passive: true }); // Safari zeigt :active nur damit
 for (const type of ['contextmenu', 'dragstart']) addEventListener(type, (e) => { if (e.target.closest?.('button, summary, a[href^="#"], label')) e.preventDefault(); });
 
 // ---------- Neue Fassung holen ----------
