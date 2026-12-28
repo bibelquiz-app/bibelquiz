@@ -1,6 +1,7 @@
 import * as backend from './backend.js';
 import { books, categories, passage } from './bibel.js';
-import { action, ask, form, h, toast } from './lib.js';
+import { canInstall, installCard, installView } from './installieren.js';
+import { action, ask, form, h, icon, toast } from './lib.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
 
 const { rpc } = backend;
@@ -17,23 +18,6 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 async function refreshUser() { user = await backend.loadUser(); }
 
 // ---------- Bausteine ----------
-const ICONS = {
-  play: 'M8 5.5v13l10.5-6.5z',
-  friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-3.6 3-5.5 6.5-5.500s6.1 1.9 6.5 5.500M16 4.300a3.5 3.5 0 0 1 0 6.400M18 14.900c2 .7 3.2 2.4 3.5 5.1',
-  question: 'M4.5 5.500h15a1.5 1.5 0 0 1 1.5 1.500v9a1.5 1.5 0 0 1-1.5 1.500H12L7.5 21v-3.500h-3A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.500M12 8.500v6M9 11.500h6',
-  check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M8 12.300l2.8 2.700L16 9.5',
-  heart: 'M12 20.500S3.500 15.500 3.500 9.300A4.600 4.600 0 0 1 12 6.900a4.600 4.600 0 0 1 8.500 2.400c0 6.200-8.500 11.200-8.500 11.200z',
-  person: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.500c.5-4 3.5-6 7.5-6s7 2 7.5 6',
-};
-function icon(name) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', ICONS[name]);
-  svg.append(path);
-  return svg;
-}
 const avatar = (name, other) => h('span', { className: `avatar ${other ? 'other' : ''}`, 'aria-hidden': 'true' }, [...name][0].toUpperCase());
 const brand = (title, text) => h('header', { className: 'brand' }, h('img', { src: 'icon.svg', alt: '' }), h('h1', null, title), text && h('p', null, text));
 function verses(place) {
@@ -177,6 +161,7 @@ async function homeView() {
     h('div', { className: 'tiles' },
       h('a', { className: 'tile', href: '#/solo' }, icon('play'), 'Allein spielen'),
       h('a', { className: 'tile sun', href: '#/freunde' }, icon('friends'), 'Duell mit Freunden')),
+    installCard(),
     h('h2', null, 'Laufende Duelle'),
     running.length ? running.sort((a, b) => b.myTurn - a.myTurn).map(card) : h('p', { className: 'muted' }, 'Gerade läuft kein Duell.'),
     done.length > 0 && [h('h2', null, 'Beendete Duelle'), done.map(card)],
@@ -458,6 +443,7 @@ async function profileView() {
       team.map((t) => h('div', { className: 'row' }, h('span', null, t.name, h('span', { className: 'muted' }, t.role === 'admin' ? ' (Admin)' : '')),
         t.role === 'reviewer' && h('button', { className: 'link', onclick: action(async () => { await rpc('set_reviewer', { p_name: t.name, p_reviewer: false }); await render(); }) }, 'Entfernen'))),
       form(null, async (v) => { await rpc('set_reviewer', { p_name: v.name, p_reviewer: true }); await render(); }, h('label', { htmlFor: 'rname' }, 'Spielername hinzufügen'), h('div', { className: 'inline' }, h('input', { id: 'rname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Hinzufügen')), 'error'))],
+    canInstall() && h('p', null, h('a', { className: 'btn wide plain', href: '#/installieren' }, 'Als App aufs Gerät holen')),
     h('h2', null, 'Konto'),
     h('p', null, user.email),
     h('details', { className: 'card' }, h('summary', null, 'E-Mail-Adresse ändern'),
@@ -473,7 +459,7 @@ async function profileView() {
 }
 
 // ---------- Navigation ----------
-const PUBLIC = { '#/impressum': imprintView, '#/datenschutz': privacyView };
+const PUBLIC = { '#/impressum': imprintView, '#/datenschutz': privacyView, '#/installieren': installView };
 const ROUTES = [
   [/^#\/solo$/, soloView, 0], [/^#\/spielen\/(\d+)$/, playView, 0], [/^#\/spiel\/(\d+)$/, gameView, 0],
   [/^#\/freunde$/, friendsView, 1], [/^#\/fragen$/, questionsView, 2], [/^#\/frage\/(neu|\d+)$/, questionFormView, 2],
@@ -500,7 +486,7 @@ async function render(options) {
   let content;
   try {
     drawNav(PUBLIC[hash] ? -1 : found?.[2] ?? 0);
-    content = PUBLIC[hash] ? [!user && h('p', null, h('a', { href: '#/' }, 'Zurück zur Anmeldung')), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](found[0][1]) : await homeView();
+    content = PUBLIC[hash] ? [!user && h('p', null, h('a', { href: '#/' }, 'Zur Anmeldung')), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](found[0][1]) : await homeView();
   } catch (e) {
     if (nr !== current) return;
     if (e.login) { await backend.logout(); user = null; return render(); }
