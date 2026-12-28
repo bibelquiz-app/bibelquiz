@@ -48,7 +48,7 @@ a.card { display: flex; align-items: center; gap: .9rem; color: inherit; text-de
 /* Startseite */
 .greet h1 { font-size: 2.4rem; } .greet p { color: var(--muted); }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; margin-top: 1.3rem; }
-.tile { border-radius: var(--r-l); padding: 1.25rem; min-height: 11.5rem; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; font: 700 1.45rem/1.12 var(--display); letter-spacing: -.008em; color: #fff; background: var(--petrol); transition: transform .15s; } .tile.sun { background: var(--sun); color: var(--sun-ink); }
+.tile { border-radius: var(--r-l); padding: 1.25rem; min-height: 9.5rem; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; font: 700 1.45rem/1.12 var(--display); letter-spacing: -.008em; color: #fff; background: var(--petrol); transition: transform .15s; } .tile.sun { background: var(--sun); color: var(--sun-ink); }
 .tile svg { margin-left: -.35rem; width: 2.6rem; height: 2.6rem; }
 
 /* Formulare */
@@ -126,7 +126,6 @@ dialog { border: 0; border-radius: var(--r-l); padding: 1.5rem; width: min(24rem
 .like { display: inline-flex; gap: .4rem; } .like svg { width: 1.35rem; height: 1.35rem; } .like.done { text-decoration: none; opacity: 1; color: var(--wrong); } .like.done path { fill: currentColor; }
 .today { display: grid; grid-template-columns: auto 1fr; gap: 1.1rem; align-items: center; } .today p { margin: .45rem 0 0; } .greet + .today { margin-top: 1.1rem; }
 .stage { width: 4.6rem; height: 4.6rem; border-radius: 24px; background: var(--petrol); color: #fff; display: grid; place-content: center; justify-items: center; font-size: .8125rem; line-height: 1.2; text-decoration: none; } .stage b { font: 700 1.9rem/1 var(--display); }
-a.earned { background: #fff3cc; }
 .rewards { list-style: none; margin: 1rem 0; } .rewards li { display: grid; grid-template-columns: 3.6rem 1fr; padding: .2rem 0; } .rewards b { color: var(--right); }
 .board { list-style: none; margin: 0; padding: .6rem .7rem; } .board li { display: grid; grid-template-columns: 2rem 1fr auto; gap: .5rem; padding: .6rem .7rem; border-radius: var(--r-m); overflow-wrap: anywhere; } .board .me { background: var(--soft); font-weight: 600; } .board .place { color: var(--muted); } .board b { font-variant-numeric: tabular-nums; }
 .badges { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; } .badges .card { margin: 0; padding: 1.1rem; display: flex; flex-direction: column; } .badge p { margin: .3rem 0 auto; } .badge progress { margin: .7rem 0 .25rem; } .badge > span { margin-top: .3rem; }
@@ -154,7 +153,7 @@ footer { display: flex; justify-content: center; gap: 1.5rem; margin-top: 2.2rem
 
 /* Hover nur mit Maus: Auf dem Handy bliebe er sonst an der zuletzt angetippten Stelle hängen. */
 @media (hover: hover) {
-  button:enabled:hover, .btn:hover { filter: brightness(1.08); } a.card:hover { background: #fafcfd; } .tile:hover { transform: translateY(-2px); } a.earned:hover { background: #ffedb0; }
+  button:enabled:hover, .btn:hover { filter: brightness(1.08); } a.card:hover { background: #fafcfd; } .tile:hover { transform: translateY(-2px); }
   button.answer:hover:enabled { background: var(--soft); filter: none; } nav a:not([aria-current]):hover { color: var(--ink); }
 }
 
@@ -179,3 +178,21 @@ input, textarea, .legal, dialog p { -webkit-user-select: text; user-select: text
 .track { display: flex; gap: 4px; margin: .8rem 0 0; } .track i { flex: 1; height: 5px; border-radius: 3px; background: #ffffff3d; } .track .now { background: #fff; } .track .right { background: #7fe3ae; } .track .wrong { background: #ff9d9d; } .track .none { background: #ffffff80; }
 .skip { justify-self: center; width: auto; margin: .2rem auto 0; min-height: 44px; } .like.kept { color: var(--petrol); font-weight: 600; } .like.kept path { fill: currentColor; }
 .check-link { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; text-decoration: none; color: inherit; } .check-link > span { flex: 1; } .check-link svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--petrol); }
+/* Statistik */
+.figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem .6rem; } .figures b { display: block; font: 700 1.5rem/1.1 var(--display); } .figures span { display: block; line-height: 1.25; margin-top: .2rem; }
+.state { display: flex; gap: 2px; height: 12px; margin-top: .4rem; border-radius: 4px; overflow: hidden; } .state i { flex: 1 1 0; min-width: 3px; background: var(--line); } .state .safe, .legend .safe { background: var(--right); } .state .practice, .legend .practice { background: #d99a00; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; margin: .8rem 0; padding: 0; } .legend li { display: flex; align-items: center; gap: .4rem; } .legend i { width: .75rem; height: .75rem; border-radius: 4px; background: var(--line); } .legend .ok { background: var(--petrol); }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; text-align: center; } .days > div { display: flex; flex-direction: column; align-items: center; } .column { display: flex; flex-direction: column; gap: 2px; width: 22px; margin: .15rem 0 0; border-radius: 4px 4px 0 0; overflow: hidden; } .column i { flex: 1 1 0; background: #a9bdc4; } .legend .bad { background: #a9bdc4; } .column .ok { background: var(--petrol); } .days .muted { width: 100%; border-top: 1px solid var(--line); padding-top: .25rem; }
+.progress p { margin: .25rem 0 0; } .card > h2:first-child { margin-bottom: .3rem; }
+/* Aufklappbare Bereiche */
+.fold { padding: .35rem 1.35rem; } .fold > summary { display: flex; align-items: center; gap: .8rem; min-height: 56px; list-style: none; } .fold > summary::-webkit-details-marker { display: none; }
+.fold > summary b { flex: 1; } .fold > summary svg { width: 1.2rem; height: 1.2rem; flex: none; color: var(--muted); } .fold[open] > summary svg { transform: rotate(180deg); }
+.fold > div { padding: .3rem 0 1.1rem; } .fold > div > :first-child { margin-top: 0; } .fold > div > :last-child { margin-bottom: 0; }
+.fold .card { box-shadow: none; border-top: 1px solid var(--soft); border-radius: 0; margin: 0; padding-left: 0; padding-right: 0; } .fold .rewards { margin: 0 0 .8rem; padding: 0; }
+.fold .badges { gap: 1.4rem 1.2rem; } .fold .badge { display: flex; flex-direction: column; } .fold > div > div + div > h3 { margin-top: 1.6rem; } .fold details details, .fold > div > details { padding: .7rem 0; border-top: 1px solid var(--soft); }
+form > .fold { margin: 1.2rem 0; } * + .fold, .fold + .card, .fold + .fold { margin-top: .85rem; }
+.friend { display: flex; align-items: center; gap: .9rem; } .friend b { flex: 1; min-width: 0; overflow-wrap: anywhere; } .friend button { flex: none; }
+.today .facts { grid-column: 1 / -1; margin: 0; padding-top: .9rem; border-top: 1px solid var(--soft); } .today .facts p { margin: 0; } .tiles + .today { margin-top: 1.3rem; }
+.dot { flex: none; width: .75rem; height: .75rem; border-radius: 50%; background: var(--muted); } .dot.approved { background: var(--right); } .dot.rejected { background: var(--wrong); }
+.actions { font-size: .94rem; gap: .2rem .5rem; } .actions .link { padding-left: 0; padding-right: 0; }
+.greet + .card { margin-top: 1.1rem; }
