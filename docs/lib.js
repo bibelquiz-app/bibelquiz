@@ -40,10 +40,10 @@ export function form(props, fn, ...children) {
 }
 
 /** Rückfrage im eigenen Dialog; liefert true, wenn bestätigt wurde. */
-export function ask(text, yes = 'Ja') {
+export function ask(text, yes = 'Ja', no = 'Abbrechen') {
   return new Promise((resolve) => {
     const dialog = h('dialog', { onclose: () => { resolve(dialog.returnValue === 'yes'); dialog.remove(); } },
-      h('p', null, text), h('form', { method: 'dialog', className: 'row' }, h('button', { value: 'no', className: 'plain' }, 'Abbrechen'), h('button', { value: 'yes' }, yes)));
+      h('p', null, text), h('form', { method: 'dialog', className: 'row' }, h('button', { value: 'no', className: 'plain' }, no), h('button', { value: 'yes' }, yes)));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -54,6 +54,10 @@ const ICONS = {
   add: 'M6.500 3.500h11a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3M12 8v8M8 12h8',
   dots: 'M12 4.3a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4M12 11.3a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4M12 18.3a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4',
   book: 'M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.500 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500M12 6.500V20',
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  down: 'M5 9l7 7 7-7',
+  close: 'M6 6l12 12M18 6L6 18',
   play: 'M8 5.5v13l10.5-6.5z',
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-3.6 3-5.5 6.5-5.500s6.1 1.9 6.5 5.500M16 4.300a3.5 3.5 0 0 1 0 6.400M18 14.900c2 .7 3.2 2.4 3.5 5.1',
   question: 'M4.5 5.500h15a1.5 1.5 0 0 1 1.5 1.500v9a1.5 1.5 0 0 1-1.5 1.500H12L7.5 21v-3.500h-3A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.500M12 8.500v6M9 11.500h6',
