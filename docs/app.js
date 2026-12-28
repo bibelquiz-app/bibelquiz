@@ -10,7 +10,6 @@ let user;
 let cleanup = [];
 let current = 0;
 
-const LEVELS = { leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' };
 const catName = (id) => categories.find((c) => c.id === id)?.name ?? 'Gemischt';
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -22,6 +21,7 @@ const ICONS = {
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-3.6 3-5.5 6.5-5.500s6.1 1.9 6.5 5.500M16 4.300a3.5 3.5 0 0 1 0 6.400M18 14.900c2 .7 3.2 2.4 3.5 5.1',
   question: 'M4.5 5.500h15a1.5 1.5 0 0 1 1.5 1.500v9a1.5 1.5 0 0 1-1.5 1.500H12L7.5 21v-3.500h-3A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.500M12 8.500v6M9 11.500h6',
   check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M8 12.300l2.8 2.700L16 9.5',
+  heart: 'M12 20.500S3.500 15.500 3.500 9.300A4.600 4.600 0 0 1 12 6.900a4.600 4.600 0 0 1 8.500 2.400c0 6.200-8.500 11.200-8.500 11.200z',
   person: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.500c.5-4 3.5-6 7.5-6s7 2 7.5 6',
 };
 function icon(name) {
@@ -41,11 +41,17 @@ function verses(place) {
 }
 
 function marks(list, count, who) {
-  const label = { true: ['✓', 'right', 'richtig'], false: ['✗', 'wrong', 'falsch'], verdeckt: ['?', '', 'noch verdeckt'], null: ['', '', 'offen'] };
+  const label = { true: ['✓', 'right', 'richtig'], false: ['✗', 'wrong', 'falsch'], verdeckt: ['?', '', 'noch verdeckt'], zeit: ['–', '', 'Zeit abgelaufen'], null: ['', '', 'offen'] };
   const items = Array.from({ length: count }, (_, i) => label[list?.[i] ?? null]);
   return h('div', { className: 'marks', role: 'img', 'aria-label': `${who}: ${items.map((i) => i[2]).join(', ')}` },
     items.map(([sign, cls]) => h('span', { className: `mark ${cls}` }, sign)));
 }
+/** Balken mit der Schwierigkeit in Prozent; je schwerer, desto voller. */
+const difficulty = (q, before) => h('div', { className: `difficulty ${q.level}` },
+  h('div', { className: 'row' }, h('span', null, 'Schwierigkeit'), h('b', null, `${q.difficulty} %`,
+    before != null && before !== q.difficulty && h('span', { className: 'muted' }, before < q.difficulty ? ` (vorher ${before} %, steigt)` : ` (vorher ${before} %, sinkt)`))),
+  h('progress', { max: 100, value: q.difficulty, 'aria-label': 'Schwierigkeit in Prozent' }));
+const num = (n) => Number(n).toLocaleString('de-DE');
 const chips = (name, options, cat) => h('div', { className: 'chips' }, options.map(([value, text], i) =>
   h('label', cat ? { cat: value } : null, h('input', { type: 'radio', name, value, checked: i === 0 }), h('span', null, text))));
 
@@ -154,9 +160,17 @@ async function homeView() {
   const card = (g) => h('a', { className: `card ${g.myTurn ? 'turn' : ''}`, href: `#/spiel/${g.id}` }, avatar(g.opponent.name, true),
     h('span', null, h('b', null, g.opponent.name), h('br'), h('span', { className: 'muted' }, status(g))), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`));
   poll(20000);
+  const open = user.goal - user.today;
   return [
     h('header', { className: 'greet' }, h('h1', null, `Hallo ${user.name}`),
-      h('p', null, user.stats.answered ? `${user.stats.correct} von ${user.stats.answered} Fragen richtig beantwortet` : 'Bereit für deine erste Frage?')),
+      !user.stats.answered && h('p', null, 'Bereit für deine erste Frage?')),
+    h('div', { className: 'card today' },
+      h('a', { className: 'stage', href: '#/profil', 'aria-label': `Stufe ${user.stage}, zum Profil` }, h('b', null, String(user.stage)), 'Stufe'),
+      h('div', null,
+        h('div', { className: 'row' }, h('b', null, open > 0 ? 'Tagesziel' : 'Tagesziel geschafft!'), h('span', null, `${Math.min(user.today, user.goal)} von ${user.goal}`)),
+        h('progress', { max: user.goal, value: Math.min(user.today, user.goal), 'aria-label': 'Tagesziel' }),
+        h('p', { className: 'small muted' }, user.streak > 0 ? `Serie: ${plural(user.streak, 'Tag', 'Tage')}. Ein Tag Pause ist immer drin.` : `Beantworte ${user.goal} Fragen und starte eine Serie.`))),
+    user.authorToday > 0 && h('a', { className: 'card earned', href: '#/fragen' }, h('span', null, 'Deine Fragen haben dir heute ', h('b', null, `${num(user.authorToday)} Punkte`), ' gebracht.')),
     h('div', { className: 'tiles' },
       h('a', { className: 'tile', href: '#/solo' }, icon('play'), 'Allein spielen'),
       h('a', { className: 'tile sun', href: '#/freunde' }, icon('friends'), 'Duell mit Freunden')),
@@ -166,12 +180,13 @@ async function homeView() {
   ];
 }
 
-const startSolo = async (body) => go(`#/spielen/${await rpc('start_solo', { p_level: body.level, p_category: body.category })}`);
+let lastSolo = { level: '', category: '' };
+const startSolo = async (body) => { lastSolo = body; go(`#/spielen/${await rpc('start_solo', { p_level: body.level, p_category: body.category })}`); };
 const soloView = () => [
   h('h1', null, 'Allein spielen'),
-  h('p', { className: 'muted' }, 'Bis zu 10 Fragen, 30 Sekunden pro Frage. Sie werden im Lauf der Runde schwerer.'),
+  h('p', { className: 'muted' }, 'Bis zu 10 Fragen, 30 Sekunden pro Frage. Schwere Fragen und schnelle Antworten bringen mehr Punkte.'),
   form(null, startSolo,
-    h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ...Object.entries(LEVELS)])),
+    h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ['leicht', 'Leicht (unter 30 %)'], ['mittel', 'Mittel (30–54 %)'], ['schwer', 'Schwer (ab 55 %)']])),
     h('fieldset', null, h('legend', null, 'Kategorie'), chips('category', [['', 'Alle'], ...categories.map((c) => [c.id, c.name])], true)),
     'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
 ];
@@ -185,6 +200,7 @@ async function playView(id) {
   const end = performance.now() + q.msLeft;
   const bar = h('i');
   const timer = h('div', { className: 'timer', role: 'timer', 'aria-label': `${q.seconds} Sekunden Zeit` }, bar);
+  const worth = h('span', { className: 'worth', 'aria-hidden': 'true' });
   const after = h('div', { 'aria-live': 'polite' });
   let sent = false;
   const answer = async (optionId) => {
@@ -202,12 +218,17 @@ async function playView(id) {
       if (o === r.correctOptionId) { b.classList.add('right'); b.append(h('span', { 'aria-label': 'richtig' }, '✓')); }
       else if (o === optionId) { b.classList.add('wrong'); b.append(h('span', { 'aria-label': 'falsch' }, '✗')); }
     });
+    const late = optionId == null || r.late;
     const next = h('button', { className: 'wide', onclick: render }, q.nr < q.of ? 'Nächste Frage' : 'Zum Ergebnis');
     after.replaceChildren(h('section', { className: 'card solution' },
-      h('h2', { className: 'verdict' }, r.correct ? 'Richtig!' : optionId == null || r.late ? 'Die Zeit ist um' : 'Leider falsch'),
+      h('h2', { className: 'verdict' }, late ? 'Die Zeit ist um' : r.correct ? 'Richtig!' : 'Leider falsch', r.points > 0 && h('span', { className: 'plus' }, `+${r.points} Punkte`)),
+      late && h('p', { className: 'muted' }, 'Das zählt nicht als falsch und ändert die Schwierigkeit nicht.'),
+      r.correct && !r.points && h('p', { className: 'muted' }, r.own ? 'Für eigene Fragen gibt es keine Punkte.' : 'Diese Frage hattest du heute schon, deshalb gibt es keine Punkte.'),
+      r.goalReached && h('p', { className: 'notice' }, h('b', null, 'Tagesziel geschafft!'), ' 50 Punkte extra für dich.'),
+      r.newStage && h('p', { className: 'notice' }, h('b', null, `Du hast Stufe ${r.newStage} erreicht!`)),
       verses(r), r.explanation && h('p', null, r.explanation),
-      h('p', { className: 'small muted' }, `Schwierigkeit: ${LEVELS[r.level]}`, r.percent != null && ` · ${r.percent} % wussten es`),
-      next, report(r.questionId)));
+      difficulty(r, r.before), r.percent != null && h('p', { className: 'small muted' }, `${r.percent} % wussten es.`),
+      next, h('div', { className: 'row' }, !r.own && like(r), report(r.questionId))));
     next.focus({ preventScroll: true });
     after.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
@@ -216,6 +237,8 @@ async function playView(id) {
     const left = Math.max(0, end - performance.now());
     bar.style.transform = `scaleX(${left / (q.seconds * 1000)})`;
     timer.classList.toggle('low', left < 8000);
+    // Gleiche Rechnung wie in der Datenbank (quiz.close_play), hier nur zur Anzeige.
+    worth.textContent = q.worth > 0 ? `${Math.round(q.worth * (1 + Math.min(1, left / 1000 / (q.seconds - 3))))} Punkte` : '';
     if (!left) answer(null);
   };
   const tick = setInterval(draw, 100);
@@ -225,11 +248,19 @@ async function playView(id) {
   return [
     h('div', { cat: q.category },
       h('div', { className: 'question' },
-        h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), h('span', null, LEVELS[q.level])),
-        h('h1', null, q.text), timer),
+        h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), h('span', null, `Schwierigkeit ${q.difficulty} %`)),
+        h('h1', null, q.text), worth, timer),
       h('div', { className: 'answers' }, buttons)),
     after,
   ];
+}
+function like(r) {
+  const button = h('button', { className: 'link like', disabled: r.liked, onclick: async () => {
+    button.disabled = true;
+    try { await rpc('like_question', { p_id: r.questionId }); button.lastChild.textContent = 'Danke fürs Lob!'; button.classList.add('done'); } catch (e) { toast(e.message); button.disabled = false; }
+  } }, icon('heart'), h('span', null, r.liked ? 'Schon gelobt' : 'Gute Frage'));
+  if (r.liked) button.classList.add('done');
+  return button;
 }
 function report(questionId) {
   const box = h('div');
@@ -248,9 +279,9 @@ async function gameView(id) {
   if (g.kind === 'solo') {
     if (!g.done) { location.replace(`#/spielen/${id}`); return null; }
     return h('div', { className: 'card big result' }, h('h1', null, g.mine === g.perRound ? 'Alles richtig!' : 'Geschafft!'),
-      h('p', { className: 'points' }, `${g.mine}/${g.perRound}`), h('p', { className: 'muted' }, 'Fragen richtig beantwortet'),
+      h('p', { className: 'points' }, `${g.mine}/${g.perRound}`), h('p', { className: 'muted' }, 'Fragen richtig beantwortet'), h('p', { className: 'plus' }, `+${num(g.points)} Punkte`),
       h('div', { className: 'stack' }, marks(g.list[0].mine, g.perRound, 'Deine Antworten'),
-        h('a', { className: 'btn wide go', href: '#/solo' }, 'Noch eine Runde'), h('a', { className: 'btn wide plain', href: '#/' }, 'Fertig')));
+        h('button', { className: 'wide go', onclick: action(() => startSolo(lastSolo)) }, 'Noch eine Runde'), h('a', { className: 'btn wide plain', href: '#/' }, user.today >= user.goal ? 'Genug für heute' : 'Fertig')));
   }
   if (!g.done && !g.myTurn) poll(12000);
   const headline = g.done
@@ -260,6 +291,8 @@ async function gameView(id) {
     h('div', { className: 'card big' },
       h('div', { className: 'versus' }, h('div', null, avatar(user.name), h('b', null, user.name)), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`), h('div', null, avatar(g.opponent.name, true), h('b', null, g.opponent.name))),
       h('h1', { className: 'headline' }, headline),
+      g.done && g.seconds && g.mine === g.theirs && h('p', { className: 'muted' }, `Gleichstand, die Zeit entscheidet: du ${num(g.seconds[0])} s, ${g.opponent.name} ${num(g.seconds[1])} s für die richtigen Antworten.`),
+      g.points > 0 && h('p', { className: 'plus' }, `+${num(g.points)} Punkte durch richtige Antworten`),
       g.done && g.forfeited && h('p', { className: 'muted' }, 'Das Duell wurde aufgegeben oder nach 7 Tagen ohne Zug beendet.'),
       g.done && h('p', null, h('button', { className: 'wide go', onclick: action(() => startDuel(g.opponent.id)) }, 'Revanche')),
       g.myTurn && g.phase === 'play' && h('p', null, h('a', { className: 'btn wide go', href: `#/spielen/${id}` }, `Runde ${g.round + 1} spielen`))),
@@ -293,6 +326,9 @@ async function friendsView() {
       h('span', { className: 'row' }, h('button', { onclick: action(() => startDuel(x.id)) }, 'Duell starten'),
         h('button', { className: 'link', 'aria-label': `${x.name} entfernen`, onclick: action(async () => { if (await ask(`${x.name} aus deinen Freunden entfernen?`, 'Entfernen')) { await rpc('remove_friend', { p_id: x.id }); await render(); } }) }, 'Entfernen'))))
       : h('p', { className: 'muted' }, 'Lade jemanden ein, dann könnt ihr euch duellieren.'),
+    f.week.length > 1 && [h('h2', null, 'Diese Woche'), h('ol', { className: 'card board' }, f.week.map((x, i) => h('li', { className: x.id === user.id ? 'me' : '' },
+      h('span', { className: 'place' }, String(i + 1)), h('span', null, x.name), h('b', null, num(x.points))))),
+      h('p', { className: 'small muted' }, 'Am Montag beginnt die Rangliste von vorn.')],
     h('h2', null, 'Freunde einladen'),
     h('div', { className: 'card' }, h('p', null, 'Wer deinen Link öffnet, wird direkt mit dir verbunden.'), h('button', { className: 'wide', onclick: action(share) }, 'Einladungslink teilen')),
     h('div', { className: 'card' }, form(null, async (v) => { await rpc('request_friend', { p_name: v.name }); await render(); toast('Anfrage gesendet.'); },
@@ -326,11 +362,12 @@ async function questionsView() {
   return [
     h('h1', null, 'Deine Fragen'),
     h('p', { className: 'muted' }, 'Alle Fragen im Quiz kommen von Spielerinnen und Spielern. Jede wird einmal geprüft, bevor sie ins Spiel kommt.'),
+    h('ul', { className: 'card rewards' }, [['+150', 'wenn deine Frage ins Spiel kommt'], ['+5', 'jedes Mal, wenn jemand Neues sie beantwortet'], ['+10', 'für jedes Lob']].map(([p, t]) => h('li', null, h('b', null, p), t))),
     h('p', null, h('a', { className: 'btn wide go', href: '#/frage/neu' }, 'Frage vorschlagen')),
     list.map((q) => h('article', { className: 'card' },
       h('div', { className: 'row' }, h('span', { className: `tag ${q.status}` }, names[q.status]), h('span', { className: 'tag' }, passage(q).reference)),
       h('h3', null, q.text),
-      q.status === 'approved' && h('p', { className: 'small muted' }, `${LEVELS[q.level]} · ${q.answered ? `${q.correctCount} von ${q.answered} richtig` : 'noch nicht gespielt'}`),
+      q.status === 'approved' && [difficulty(q), h('p', { className: 'small muted' }, q.answered ? `${q.correctCount} von ${q.answered} wussten es · ${q.likes} Lob · ${num(q.earned)} Punkte für dich` : `Noch nicht gespielt · ${num(q.earned)} Punkte für dich`)],
       q.reviewNote && h('p', { className: 'notice' }, q.reviewNote),
       ['pending', 'rejected'].includes(q.status) && h('div', { className: 'row' }, h('a', { href: `#/frage/${q.id}` }, 'Überarbeiten'),
         h('button', { className: 'link', onclick: action(async () => { if (await ask('Diese Frage löschen?', 'Löschen')) { await rpc('withdraw_question', { p_id: q.id }); await render(); } }) }, 'Löschen')))),
@@ -378,15 +415,37 @@ async function reviewView() {
 }
 
 // ---------- Profil ----------
+const BADGES = [
+  ['correct', 'Bibelkenner', (n) => `${n} Fragen gewusst`, [10, 100, 500]],
+  ['books', 'Quer durch die Bibel', (n) => `Fragen aus ${n} Büchern gewusst`, [10, 30, 66]],
+  ['streak', 'Drangeblieben', (n) => `Serie von ${n} Tagen`, [3, 7, 30]],
+  ['fast', 'Blitzschnell', (n) => `${n} Fragen in 5 Sekunden gewusst`, [5, 50, 200]],
+  ['hard', 'Harte Nuss', (n) => `${n} schwere Fragen gewusst`, [5, 25, 100]],
+  ['won', 'Duellstark', (n) => `${n === '1' ? '1 Duell' : `${n} Duelle`} gewonnen`, [1, 10, 50]],
+  ['approved', 'Fragensteller', (n) => `${n === '1' ? '1 eigene Frage' : `${n} eigene Fragen`} im Spiel`, [1, 10, 50]],
+  ['likes', 'Gern gespielt', (n) => `${n} Lob für deine Fragen`, [1, 25, 100]],
+];
 async function profileView() {
   const s = user.stats;
-  const progress = await rpc('get_progress');
+  const [progress, b] = await Promise.all([rpc('get_progress'), rpc('get_badges')]);
   const team = user.role === 'admin' ? await rpc('get_team') : null;
   return [
     h('h1', null, user.name),
+    h('div', { className: 'card today' }, h('span', { className: 'stage' }, h('b', null, String(user.stage)), 'Stufe'),
+      h('div', null, h('div', { className: 'row' }, h('b', null, `${num(user.points)} Punkte`)),
+        h('progress', { max: user.stageTo - user.stageFrom, value: user.points - user.stageFrom, 'aria-label': 'Fortschritt bis zur nächsten Stufe' }),
+        h('p', { className: 'small muted' }, `Noch ${num(user.stageTo - user.points)} bis Stufe ${user.stage + 1}`))),
     h('div', { className: 'card' },
       h('p', null, h('b', null, s.answered ? `${Math.round((100 * s.correct) / s.answered)} %` : '–'), ` richtig (${s.correct} von ${s.answered})`),
       h('p', null, h('b', null, String(s.won)), ` von ${plural(s.duels, 'Duell', 'Duellen')} gewonnen`)),
+    h('h2', null, 'Abzeichen'),
+    h('div', { className: 'badges' }, BADGES.map(([key, name, text, steps]) => {
+      const got = steps.filter((n) => b[key] >= n).length;
+      const goal = steps[got];
+      return h('div', { className: `card badge ${got ? 'got' : ''}` }, h('div', { className: 'pips', role: 'img', 'aria-label': `${got} von ${steps.length} erreicht` }, steps.map((_, i) => h('i', { className: i < got ? 'on' : '' }))),
+        h('h3', null, name), h('p', { className: 'small muted' }, text(num(goal ?? steps.at(-1)))),
+        goal ? [h('progress', { max: goal, value: b[key], 'aria-label': name }), h('span', { className: 'small' }, `${num(b[key])} von ${num(goal)}`)] : h('span', { className: 'small' }, 'Alles erreicht'));
+    })),
     h('h2', null, 'Dein Fortschritt'),
     h('p', { className: 'muted' }, 'So viele Fragen je Bereich hast du schon richtig beantwortet.'),
     h('div', { className: 'card' }, progress.map((p) => h('div', { className: 'progress', cat: p.id },

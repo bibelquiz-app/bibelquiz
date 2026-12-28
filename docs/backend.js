@@ -29,8 +29,13 @@ const MESSAGES = {
 };
 function check({ data, error }) {
   if (!error) return data;
-   const offline = !error.status && (error.name === 'AuthRetryableFetchError' || /fetch/i.test(error.message ?? ''));
-  const text = error.code === 'P0001' ? error.message : MESSAGES[error.code] ?? (offline ? 'Keine Verbindung. Bitte prüfe dein Internet.' : 'Da ist etwas schiefgelaufen. Bitte versuche es noch einmal.');
+  // Die Bibliothek meldet auch Serverfehler (Status 5xx) als "RetryableFetchError"; nur ohne Status fehlt wirklich die Verbindung.
+  const offline = !error.status && (error.name === 'AuthRetryableFetchError' || /fetch/i.test(error.message ?? ''));
+  const mailFailed = error.status === 504 || /sending .*email/i.test(error.message ?? '');
+  const text = error.code === 'P0001' ? error.message : MESSAGES[error.code]
+    ?? (offline ? 'Keine Verbindung. Bitte prüfe dein Internet.'
+      : mailFailed ? 'Die E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal.'
+        : 'Da ist etwas schiefgelaufen. Bitte versuche es noch einmal.');
   if (error.code !== 'P0001' && !MESSAGES[error.code]) console.error(error);
   throw Object.assign(new Error(text), { code: error.code, login: error.hint === 'login' || error.code === 'PGRST301' || error.code === 'PGRST303' });
 }
