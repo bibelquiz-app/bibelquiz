@@ -174,8 +174,8 @@ button.mark { min-height: 0; padding: 0; position: relative; } button.mark::afte
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 a { -webkit-user-drag: none; }
 input, textarea, .legal, dialog p { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-.me { position: absolute; top: calc(1.25rem + env(safe-area-inset-top)); right: 1.1rem; width: 2.75rem; height: 2.75rem; text-decoration: none; } main { position: relative; } .me + h1, .me + .greet { padding-right: 3.6rem; }
-@media (min-width: 700px) { .me { top: 3.5rem; } }
-.steps { display: flex; gap: 4px; margin: .8rem 0 0; } .steps i { flex: 1; height: 5px; border-radius: 3px; background: #ffffff3d; } .steps .now { background: #fff; } .steps .right { background: #7fe3ae; } .steps .wrong { background: #ff9d9d; } .steps .none { background: #ffffff80; }
+.to-profile { position: absolute; top: calc(1.25rem + env(safe-area-inset-top)); right: 1.1rem; width: 2.75rem; height: 2.75rem; text-decoration: none; } main { position: relative; } .to-profile + h1, .to-profile + .greet { padding-right: 3.6rem; }
+@media (min-width: 700px) { .to-profile { top: 3.5rem; } }
+.track { display: flex; gap: 4px; margin: .8rem 0 0; } .track i { flex: 1; height: 5px; border-radius: 3px; background: #ffffff3d; } .track .now { background: #fff; } .track .right { background: #7fe3ae; } .track .wrong { background: #ff9d9d; } .track .none { background: #ffffff80; }
 .skip { justify-self: center; width: auto; margin: .2rem auto 0; min-height: 44px; } .like.kept { color: var(--petrol); font-weight: 600; } .like.kept path { fill: currentColor; }
 .check-link { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; text-decoration: none; color: inherit; } .check-link > span { flex: 1; } .check-link svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--petrol); }

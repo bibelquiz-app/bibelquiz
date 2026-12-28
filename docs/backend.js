@@ -48,7 +48,7 @@ export async function loadUser() {
   const { data } = await auth.getSession();
   if (!data.session) return null;
   try {
-    return { ...await rpc('get_me'), email: data.session.user.email };
+    return { ...await rpc('get_me'), email: data.session.user.email, hasApp: data.session.user.user_metadata?.app === true };
   } catch (e) {
     if (!e.login) throw e;
     await auth.signOut({ scope: 'local' });
@@ -68,6 +68,8 @@ export const login = async ({ email, password }) => { check(await auth.signInWit
 export const logout = () => auth.signOut({ scope: 'local' });
 export const resend = async (email) => { check(await auth.resend({ type: 'signup', email, options: { emailRedirectTo: BASE } })); };
 export const forgot = async ({ email }) => { check(await auth.resetPasswordForEmail(email, { redirectTo: BASE })); };
+/** Merkt im Konto, dass die App auf einem Startbildschirm liegt. Im Browser lässt sich das sonst nicht erkennen. */
+export const rememberApp = async () => { check(await auth.updateUser({ data: { app: true } })); };
 export const setPassword = async (password) => { check(await auth.updateUser({ password })); };
 export async function changeEmail(oldEmail, { email, password }) {
   await login({ email: oldEmail, password });

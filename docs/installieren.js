@@ -5,7 +5,7 @@ const ua = navigator.userAgent;
 // iPads geben sich als Mac aus, haben aber einen Touchscreen.
 const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const mobile = apple || /Android/.test(ua);
-const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const canInstall = () => mobile && !installed() && !done;
 
 // Android-Browser melden sich, sobald die Installation mit einem Tipp möglich ist.
@@ -45,7 +45,9 @@ const row = (text, symbol, tap) => h('div', { className: `mrow ${tap ? 'tap' : '
 const bar = (symbol) => h('div', { className: 'mbar' }, h('span', null, 'bibelquiz-app.github.io'), h('i', { className: 'tap' }, icon(symbol)));
 const confirm = (word) => [h('div', { className: 'mrow' }, h('span', null, apple ? 'Zum Home-Bildschirm' : 'App installieren'), h('b', { className: 'tap' }, word)), h('div', { className: 'mapp' }, h('img', { src: 'icon-192.png', alt: '' }), 'Bibelquiz')];
 
-export function installView() {
+export const installView = () => [h('h1', null, 'Bibelquiz als App'), h('p', { className: 'muted' }, 'So bekommst du ein eigenes Symbol auf deinen Startbildschirm. Es kostet nichts und braucht kaum Speicher.'), installSteps()];
+/** Anleitung passend zum Gerät, auch auf der Willkommensseite nach einer Einladung. */
+export function installSteps() {
   const box = h('div', { className: 'steps' });
   const draw = () => {
     if (!mobile) return box.replaceChildren(h('div', { className: 'card' }, h('p', null, 'Öffne diese Seite auf deinem Smartphone oder Tablet. Dann siehst du hier, wie du das Bibelquiz als App hinzufügst.')));
@@ -63,5 +65,5 @@ export function installView() {
   };
   changed = draw;
   draw();
-  return [h('h1', null, 'Bibelquiz als App'), h('p', { className: 'muted' }, 'So bekommst du ein eigenes Symbol auf deinen Startbildschirm. Es kostet nichts und braucht kaum Speicher.'), box];
+  return box;
 }

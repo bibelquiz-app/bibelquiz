@@ -32,7 +32,7 @@ export const privacyView = () => h('div', { className: 'legal' },
   section('Wer ist verantwortlich?', address(), h('p', null, 'E-Mail: ', mail())),
   section('Welche Daten wir speichern', list(
     'Konto: E-Mail-Adresse, Passwort (nur verschlüsselt als Prüfwert, niemand kann es lesen), Spielername, Zeitpunkt der Anmeldung',
-    'Spiel: deine Spiele und Antworten mit Zeitpunkt, Punkte, Freundesliste, Lob für Fragen und gemerkte Fragen',
+    'Spiel: deine Spiele und Antworten mit Zeitpunkt, Punkte, Freundesliste, wer dich eingeladen hat, ob du die App auf dem Startbildschirm nutzt, Lob für Fragen und gemerkte Fragen',
     'Bibellese: welche Kapitel du als gelesen abhakst, mit Datum',
     'Beiträge: Fragen, die du vorschlägst, und Fehler, die du meldest'),
     'Wir brauchen diese Daten, damit du dich anmelden, spielen und deinen Fortschritt sehen kannst (Art. 6 Abs. 1 Buchstabe b DSGVO). Ohne sie kannst du das Quiz nicht nutzen. Wie oft eine Frage richtig beantwortet wird, werten wir aus, um ihre Schwierigkeit zu berechnen (Art. 6 Abs. 1 Buchstabe f DSGVO). Unser Interesse dabei ist ein faires Quiz.'),

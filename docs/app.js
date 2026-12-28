@@ -1,6 +1,6 @@
 import * as backend from './backend.js';
 import { books, categories, passage, topics } from './bibel.js';
-import { canInstall, installCard, installView } from './installieren.js';
+import { canInstall, installCard, installed, installSteps, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
 import { wrongAnswers } from './vorschlaege.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
@@ -16,7 +16,11 @@ let current = 0;
 const catName = (id) => [...categories, ...topics].find((c) => c.id === id)?.name ?? 'Gemischt';
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-async function refreshUser() { user = await backend.loadUser(); }
+let remembered = false;
+async function refreshUser() {
+  user = await backend.loadUser();
+  if (user && !user.hasApp && !remembered && installed()) { remembered = true; backend.rememberApp().catch(() => { remembered = false; }); }
+}
 let fresh = null; // laufendes Nachladen des Spielers beim Seitenwechsel, gleichzeitig mit den Daten der Ansicht
 
 // ---------- Bausteine ----------
@@ -247,7 +251,7 @@ async function homeView() {
       h('a', { className: 'tile', href: '#/solo' }, icon('play'), 'Allein spielen'),
       h('a', { className: 'tile sun', href: '#/freunde' }, icon('friends'), 'Duell mit Freunden')),
     readingCard(),
-    installCard(),
+    !user.hasApp && installCard(),
     done(5),
   ];
 }
@@ -357,7 +361,7 @@ async function playView(id) {
     h('div', { cat: q.category },
       h('div', { className: 'question' },
         h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), strength(q.difficulty)),
-        h('div', { className: 'steps', 'aria-hidden': 'true' }, steps),
+        h('div', { className: 'track', 'aria-hidden': 'true' }, steps),
         h('h1', null, q.text), worth, timer),
       h('div', { className: 'answers' }, buttons, skip)),
     after,
@@ -514,7 +518,8 @@ async function friendsView() {
       h('p', { className: 'small muted' }, 'Am Montag beginnt die Rangliste von vorn.')],
     duels.done(20),
     h('h2', null, 'Freunde einladen'),
-    h('div', { className: 'card' }, h('p', null, 'Wer deinen Link öffnet, wird direkt mit dir verbunden.'), h('button', { className: 'wide', onclick: action(share) }, 'Einladungslink teilen')),
+    h('div', { className: 'card' }, h('p', null, 'Wer deinen Link öffnet, wird direkt mit dir verbunden. Meldet sich jemand darüber neu an, bekommst du ', h('b', null, '25 Punkte'), ' und dein Freund 10.'),
+      f.invited?.count > 0 && h('p', { className: 'small muted' }, `Bisher ${f.invited.count === 1 ? 'hat sich 1 Freund' : `haben sich ${f.invited.count} Freunde`} neu angemeldet: ${num(f.invited.points)} Punkte für dich.`), h('button', { className: 'wide', onclick: action(share) }, 'Einladungslink teilen')),
     h('div', { className: 'card' }, form(null, async (v) => { await rpc('request_friend', { p_name: v.name }); await render(); toast('Anfrage gesendet.'); },
       h('label', { htmlFor: 'fname' }, 'Oder über den Spielernamen'), h('div', { className: 'inline' }, h('input', { id: 'fname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Anfragen')), 'error')),
     f.outgoing.length > 0 && h('p', { className: 'muted' }, `Noch nicht beantwortet: ${f.outgoing.map((x) => x.name).join(', ')}`),
@@ -527,6 +532,13 @@ function pendingInvite(code) {
   } catch { /* ohne Speicher geht es auch */ }
   return null;
 }
+/** Nach einer angenommenen Einladung am Smartphone oder Tablet: gleich zeigen, wie die App auf den Startbildschirm kommt. */
+const welcomeView = () => [
+  h('h1', null, 'Geschafft, du bist dabei!'),
+  h('p', { className: 'muted' }, 'Hol dir das Bibelquiz jetzt noch auf deinen Startbildschirm. Dann findest du eure Duelle immer sofort wieder.'),
+  installSteps(),
+  h('p', null, h('a', { className: 'btn wide plain', href: '#/freunde' }, 'Weiter zum Duell')),
+];
 async function inviteView(code) {
   const name = await rpc('invite_name', { p_code: code });
   if (!name) { toast('Dieser Einladungslink ist ungültig.'); pendingInvite(null); location.replace('#/'); return null; }
@@ -535,7 +547,7 @@ async function inviteView(code) {
   if (!user) return authView(`${name} lädt dich ein. Leg ein Konto an, dann könnt ihr euch duellieren.`);
   if (code === user.inviteCode) { location.replace('#/freunde'); return null; }
   return [brand(`${name} lädt dich ein`, 'Werdet Freunde, dann könnt ihr euch duellieren.'),
-    h('div', { className: 'card big stack' }, h('button', { className: 'wide go', onclick: action(async () => { await rpc('accept_invite', { p_code: code }); toast(`Du und ${name} seid jetzt befreundet.`); location.replace('#/freunde'); }) }, 'Als Freund hinzufügen'),
+    h('div', { className: 'card big stack' }, h('button', { className: 'wide go', onclick: action(async () => { const r = await rpc('accept_invite', { p_code: code }); toast(`Du und ${name} seid jetzt befreundet.${r?.bonus ? ` ${r.bonus} Punkte zum Start für dich!` : ''}`); location.replace(r?.bonus && canInstall() && !user.hasApp ? '#/willkommen' : '#/freunde'); }) }, 'Als Freund hinzufügen'),
       h('a', { className: 'btn wide plain', href: '#/' }, 'Nicht jetzt'))];
 }
 
@@ -662,7 +674,7 @@ const HOME = ['#/', 'Startseite'];
 // Adresse, Ansicht, Menüpunkt (0 Freunde, 1 Spielen, 2 Fragen, -1 keiner), wohin „Zurück“ führt
 const ROUTES = [
   [/^#\/solo$/, soloView, 1, HOME], [/^#\/spielen\/(\d+)$/, playView, 1], [/^#\/spiel\/(\d+)$/, gameView, 1, HOME], [/^#\/rueckblick$/, reviewAnswersView, 1, HOME], [/^#\/lesen$/, readingView, 1, HOME],
-  [/^#\/freunde$/, friendsView, 0], [/^#\/fragen$/, questionsView, 2],
+  [/^#\/willkommen$/, welcomeView, -1], [/^#\/freunde$/, friendsView, 0], [/^#\/fragen$/, questionsView, 2],
   [/^#\/frage\/(neu|\d+)$/, questionFormView, 2, ['#/fragen', 'Deine Fragen']], [/^#\/frage\/(neu)\/(\d+)\/(\d+)$/, questionFormView, 2, ['#/lesen', 'Bibellese']],
   [/^#\/pruefen$/, reviewView, 2, ['#/fragen', 'Deine Fragen']], [/^#\/profil$/, profileView, -1, HOME],
 ];
@@ -725,7 +737,7 @@ async function render(options) {
   if (nr !== current || !content) return;
   if (!hash.startsWith('#/spielen')) drawNav(active);
   if (found?.[3] && user) content = [backLink(...found[3]), content];
-  if (user && TABS.includes(hash) && hash !== '#/profil') content = [h('a', { className: 'avatar me', href: '#/profil', 'aria-label': 'Dein Profil' }, [...user.name][0].toUpperCase()), content];
+  if (user && TABS.includes(hash) && hash !== '#/profil') content = [h('a', { className: 'avatar to-profile', href: '#/profil', 'aria-label': 'Dein Profil' }, [...user.name][0].toUpperCase()), content];
   const page = h('div', null, content, !/^#\/spielen/.test(hash) && footer());
   // Hat sich nichts geändert oder tippt gerade jemand, bleibt die Seite stehen (kein Ruckeln beim Scrollen).
   if (!quiet || (page.innerHTML !== app.innerHTML && !busy())) app.replaceChildren(...page.childNodes);
