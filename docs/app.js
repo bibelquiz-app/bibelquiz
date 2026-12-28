@@ -1,0 +1,463 @@
+import * as backend from './backend.js';
+import { books, categories, passage } from './bibel.js';
+import { action, ask, form, h, toast } from './lib.js';
+
+const { rpc } = backend;
+
+const app = document.getElementById('app');
+const nav = document.getElementById('nav');
+let user;
+let cleanup = [];
+let current = 0;
+
+const LEVELS = { leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' };
+const catName = (id) => categories.find((c) => c.id === id)?.name ?? 'Gemischt';
+const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+async function refreshUser() { user = await backend.loadUser(); }
+
+// ---------- Bausteine ----------
+const ICONS = {
+  play: 'M8 5.5v13l10.5-6.5z',
+  friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-3.6 3-5.5 6.5-5.500s6.1 1.9 6.5 5.500M16 4.300a3.5 3.5 0 0 1 0 6.400M18 14.900c2 .7 3.2 2.4 3.5 5.1',
+  question: 'M4.5 5.500h15a1.5 1.5 0 0 1 1.5 1.500v9a1.5 1.5 0 0 1-1.5 1.500H12L7.5 21v-3.500h-3A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.500M12 8.500v6M9 11.500h6',
+  check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M8 12.300l2.8 2.700L16 9.5',
+  person: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.500c.5-4 3.5-6 7.5-6s7 2 7.5 6',
+};
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+const avatar = (name, other) => h('span', { className: `avatar ${other ? 'other' : ''}`, 'aria-hidden': 'true' }, [...name][0].toUpperCase());
+const brand = (title, text) => h('header', { className: 'brand' }, h('img', { src: 'icon.svg', alt: '' }), h('h1', null, title), text && h('p', null, text));
+function verses(place) {
+  const p = passage(place);
+  return h('p', { className: 'verse' }, h('b', null, p.reference), h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, 'Bei Bibleserver nachlesen'));
+}
+
+function marks(list, count, who) {
+  const label = { true: ['✓', 'right', 'richtig'], false: ['✗', 'wrong', 'falsch'], verdeckt: ['?', '', 'noch verdeckt'], null: ['', '', 'offen'] };
+  const items = Array.from({ length: count }, (_, i) => label[list?.[i] ?? null]);
+  return h('div', { className: 'marks', role: 'img', 'aria-label': `${who}: ${items.map((i) => i[2]).join(', ')}` },
+    items.map(([sign, cls]) => h('span', { className: `mark ${cls}` }, sign)));
+}
+const chips = (name, options, cat) => h('div', { className: 'chips' }, options.map(([value, text], i) =>
+  h('label', cat ? { cat: value } : null, h('input', { type: 'radio', name, value, checked: i === 0 }), h('span', null, text))));
+
+const optionList = (q) => h('ul', { className: 'olist' }, q.options.map((o, i) =>
+  h('li', { className: i === q.correct ? 'ok' : '' }, i === q.correct ? `✓ ${o}` : o)));
+
+/** Eingabefelder einer Frage; read() liefert die Werte für die Schnittstelle. */
+function questionFields(q) {
+  const id = Math.random().toString(36).slice(2);
+  const text = h('textarea', { required: true, minLength: 10, maxLength: 300, value: q?.text ?? '', placeholder: 'z. B. Wie viele Tage war Jona im Bauch des Fisches?' });
+  const options = [0, 1, 2, 3].map((i) => ({
+    radio: h('input', { type: 'radio', name: `correct-${id}`, required: true, checked: q?.correct === i, 'aria-label': `Antwort ${i + 1} ist richtig` }),
+    input: h('input', { type: 'text', required: true, maxLength: 120, value: q?.options[i] ?? '', placeholder: `Antwort ${i + 1}`, 'aria-label': `Antwort ${i + 1}` }),
+  }));
+  const explanation = h('textarea', { maxLength: 500, value: q?.explanation ?? '' });
+  const numbers = (n, from = 1) => Array.from({ length: n - from + 1 }, (_, i) => h('option', { value: i + from }, String(i + from)));
+  const book = h('select', { required: true }, h('option', { value: '' }, 'Buch wählen'), books.map((b) => h('option', { value: b.nr }, b.name)));
+  const [chapter, from, to] = [0, 0, 0].map(() => h('select', { required: true }));
+  const preview = h('div', { 'aria-live': 'polite' });
+  const counts = () => books[book.value - 1]?.verses ?? [];
+  const load = () => preview.replaceChildren(...(book.value ? [verses({ book: Number(book.value), chapter: Number(chapter.value), verseFrom: Number(from.value), verseTo: Number(to.value) })] : []));
+  const fillTo = () => { const n = counts()[chapter.value - 1] ?? 0; to.replaceChildren(...numbers(Math.min(n, Number(from.value) + 14), Number(from.value) || 1)); };
+  const fillVerses = () => { from.replaceChildren(...numbers(counts()[chapter.value - 1] ?? 0)); fillTo(); };
+  const fillChapters = () => { chapter.replaceChildren(...numbers(counts().length)); fillVerses(); };
+  book.onchange = () => { fillChapters(); load(); };
+  chapter.onchange = () => { fillVerses(); load(); };
+  from.onchange = () => { fillTo(); load(); };
+  to.onchange = load;
+  if (q) {
+    book.value = q.book; fillChapters(); chapter.value = q.chapter; fillVerses(); from.value = q.verseFrom; fillTo(); to.value = q.verseTo; load();
+  }
+  return {
+    el: h('div', null,
+      h('label', null, 'Frage', text),
+      h('fieldset', null, h('legend', null, 'Vier Antworten – markiere die richtige'),
+        options.map((o) => h('div', { className: 'option' }, o.radio, o.input))),
+      h('fieldset', null, h('legend', null, 'Bibelstelle, die die Antwort belegt'),
+        h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', chapter), h('label', null, 'Von Vers', from), h('label', null, 'Bis Vers', to)), preview),
+      h('fieldset', null, h('label', null, 'Erklärung (freiwillig)', explanation))),
+    read: () => ({
+      text: text.value, options: options.map((o) => o.input.value), correct: options.findIndex((o) => o.radio.checked), explanation: explanation.value,
+      book: Number(book.value), chapter: Number(chapter.value), verseFrom: Number(from.value), verseTo: Number(to.value),
+    }),
+  };
+}
+
+// ---------- Anmeldung ----------
+function authView(intro) {
+  let mode = 'register';
+  const email = () => h('label', null, 'E-Mail-Adresse', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' }));
+  const box = h('div', { className: 'card big' });
+  const waiting = (address) => box.replaceChildren(
+    h('h2', { className: 'verdict' }, 'Schau in dein Postfach'),
+    h('p', null, `Wir haben dir einen Link an ${address} geschickt. Klicke darauf, dann ist dein Konto aktiv. Sieh auch im Spam-Ordner nach.`),
+    h('button', { className: 'link', onclick: action(async () => { await backend.resend(address); toast('Der Link ist noch einmal unterwegs.'); }) }, 'Link erneut senden'),
+    h('button', { className: 'wide', onclick: () => { mode = 'login'; draw(); } }, 'Zur Anmeldung'));
+  const draw = () => {
+    const isNew = mode === 'register';
+    const to = (m, text) => h('button', { className: 'link', onclick: () => { mode = m; draw(); } }, text);
+    if (mode === 'forgot') {
+      box.replaceChildren(form(null, async (v) => {
+        await backend.forgot(v);
+        box.replaceChildren(h('p', null, 'Falls es zu dieser Adresse ein Konto gibt, ist jetzt eine E-Mail mit einem Link unterwegs. Er gilt eine Stunde.'), to('login', 'Zur Anmeldung'));
+      }, h('p', null, 'Wir schicken dir einen Link für ein neues Passwort.'), email(), 'error', h('p', null, h('button', { className: 'wide' }, 'Link anfordern'))), to('login', 'Zurück zur Anmeldung'));
+      return;
+    }
+    box.replaceChildren(
+      form(null, async (v) => {
+        try {
+          if (isNew && !await backend.register(v)) return waiting(v.email);
+          if (!isNew) await backend.login(v);
+        } catch (e) {
+          if (e.code === 'email_not_confirmed') return waiting(v.email);
+          throw e;
+        }
+        await refreshUser();
+        render();
+      },
+        isNew && h('label', null, 'Spielername (sehen auch andere)', h('input', { name: 'name', required: true, minLength: 3, maxLength: 20, autocomplete: 'nickname', autocapitalize: 'none' })),
+        email(),
+        h('label', null, isNew ? 'Passwort (mindestens 8 Zeichen)' : 'Passwort', h('input', { name: 'password', type: 'password', required: true, minLength: 8, autocomplete: isNew ? 'new-password' : 'current-password' })),
+        isNew && h('p', { className: 'small muted' }, 'Deine E-Mail-Adresse brauchst du nur zum Anmelden und für ein neues Passwort. Andere sehen sie nicht.'),
+        'error', h('p', null, h('button', { className: 'wide' }, isNew ? 'Konto anlegen' : 'Anmelden'))),
+      h('div', { className: 'row' }, to(isNew ? 'login' : 'register', isNew ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'), !isNew && to('forgot', 'Passwort vergessen?')));
+  };
+  draw();
+  return [brand('Bibelquiz', intro ?? 'Fragen von allen für alle – allein oder im Duell mit Freunden.'), box];
+}
+
+const resetView = () => [
+  brand('Neues Passwort'),
+  h('div', { className: 'card big' }, form(null, async (v) => {
+    await backend.setPassword(v.password);
+    toast('Dein neues Passwort ist gespeichert.');
+    location.replace('#/');
+  }, h('label', null, 'Neues Passwort (mindestens 8 Zeichen)', h('input', { name: 'password', type: 'password', required: true, minLength: 8, autocomplete: 'new-password' })), 'error',
+  h('p', null, h('button', { className: 'wide' }, 'Speichern'))))];
+
+// ---------- Spielen ----------
+async function homeView() {
+  if (pendingInvite()) { location.replace(`#/einladung/${pendingInvite()}`); return null; }
+  const games = await rpc('get_games');
+  const running = games.filter((g) => !g.done);
+  const done = games.filter((g) => g.done).slice(0, 8);
+  const status = (g) => (g.done ? { won: 'Gewonnen', lost: 'Verloren', draw: 'Unentschieden' }[g.result] : g.myTurn ? 'Du bist dran' : `${g.opponent.name} ist dran`);
+  const card = (g) => h('a', { className: `card ${g.myTurn ? 'turn' : ''}`, href: `#/spiel/${g.id}` }, avatar(g.opponent.name, true),
+    h('span', null, h('b', null, g.opponent.name), h('br'), h('span', { className: 'muted' }, status(g))), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`));
+  poll(20000);
+  return [
+    h('header', { className: 'greet' }, h('h1', null, `Hallo ${user.name}`),
+      h('p', null, user.stats.answered ? `${user.stats.correct} von ${user.stats.answered} Fragen richtig beantwortet` : 'Bereit für deine erste Frage?')),
+    h('div', { className: 'tiles' },
+      h('a', { className: 'tile', href: '#/solo' }, icon('play'), 'Allein spielen'),
+      h('a', { className: 'tile sun', href: '#/freunde' }, icon('friends'), 'Duell mit Freunden')),
+    h('h2', null, 'Laufende Duelle'),
+    running.length ? running.sort((a, b) => b.myTurn - a.myTurn).map(card) : h('p', { className: 'muted' }, 'Gerade läuft kein Duell.'),
+    done.length > 0 && [h('h2', null, 'Beendete Duelle'), done.map(card)],
+  ];
+}
+
+const startSolo = async (body) => go(`#/spielen/${await rpc('start_solo', { p_level: body.level, p_category: body.category })}`);
+const soloView = () => [
+  h('h1', null, 'Allein spielen'),
+  h('p', { className: 'muted' }, 'Bis zu 10 Fragen, 30 Sekunden pro Frage. Sie werden im Lauf der Runde schwerer.'),
+  form(null, startSolo,
+    h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ...Object.entries(LEVELS)])),
+    h('fieldset', null, h('legend', null, 'Kategorie'), chips('category', [['', 'Alle'], ...categories.map((c) => [c.id, c.name])], true)),
+    'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
+];
+
+async function playView(id) {
+  const q = await rpc('next_question', { p_id: id });
+  if (q.missed) toast(q.missed === 1 ? 'Eine Frage ist inzwischen abgelaufen.' : `${q.missed} Fragen sind inzwischen abgelaufen.`);
+  if (q.over) { location.replace(`#/spiel/${id}`); return null; }
+  nav.hidden = true;
+
+  const end = performance.now() + q.msLeft;
+  const bar = h('i');
+  const timer = h('div', { className: 'timer', role: 'timer', 'aria-label': `${q.seconds} Sekunden Zeit` }, bar);
+  const after = h('div', { 'aria-live': 'polite' });
+  let sent = false;
+  const answer = async (optionId) => {
+    if (sent) return;
+    sent = true;
+    clearInterval(tick);
+    buttons.forEach((b) => { b.disabled = true; });
+    let r;
+    try { r = await rpc('answer_question', { p_id: id, p_play: q.playId, p_option: optionId }); } catch (e) {
+      after.replaceChildren(h('div', { className: 'card solution' }, h('p', { className: 'error' }, e.message), h('button', { className: 'wide', onclick: render }, 'Erneut versuchen')));
+      return;
+    }
+    buttons.forEach((b, i) => {
+      const o = q.options[i].id;
+      if (o === r.correctOptionId) { b.classList.add('right'); b.append(h('span', { 'aria-label': 'richtig' }, '✓')); }
+      else if (o === optionId) { b.classList.add('wrong'); b.append(h('span', { 'aria-label': 'falsch' }, '✗')); }
+    });
+    const next = h('button', { className: 'wide', onclick: render }, q.nr < q.of ? 'Nächste Frage' : 'Zum Ergebnis');
+    after.replaceChildren(h('section', { className: 'card solution' },
+      h('h2', { className: 'verdict' }, r.correct ? 'Richtig!' : optionId == null || r.late ? 'Die Zeit ist um' : 'Leider falsch'),
+      verses(r), r.explanation && h('p', null, r.explanation),
+      h('p', { className: 'small muted' }, `Schwierigkeit: ${LEVELS[r.level]}`, r.percent != null && ` · ${r.percent} % wussten es`),
+      next, report(r.questionId)));
+    next.focus({ preventScroll: true });
+    after.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  const buttons = q.options.map((o) => h('button', { className: 'answer', onclick: () => answer(o.id) }, h('span', null, o.text)));
+  const draw = () => {
+    const left = Math.max(0, end - performance.now());
+    bar.style.transform = `scaleX(${left / (q.seconds * 1000)})`;
+    timer.classList.toggle('low', left < 8000);
+    if (!left) answer(null);
+  };
+  const tick = setInterval(draw, 100);
+  cleanup.push(() => clearInterval(tick));
+  bar.style.transform = `scaleX(${q.msLeft / (q.seconds * 1000)})`;
+
+  return [
+    h('div', { cat: q.category },
+      h('div', { className: 'question' },
+        h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), h('span', null, LEVELS[q.level])),
+        h('h1', null, q.text), timer),
+      h('div', { className: 'answers' }, buttons)),
+    after,
+  ];
+}
+function report(questionId) {
+  const box = h('div');
+  const open = h('button', { className: 'link', onclick: () => {
+    box.replaceChildren(form(null, async (v) => { await rpc('report_question', { p_id: questionId, p_reason: v.reason }); box.replaceChildren(h('p', { className: 'muted' }, 'Danke, wir schauen uns die Frage an.')); },
+      h('label', null, 'Was stimmt nicht?', h('input', { name: 'reason', required: true, minLength: 5, maxLength: 300 })), 'error', h('p', null, h('button', { className: 'plain' }, 'Melden'))));
+    box.querySelector('input').focus();
+  } }, 'Fehler melden');
+  box.append(open);
+  return box;
+}
+
+async function gameView(id) {
+  const g = await rpc('get_game', { p_id: id });
+  await refreshUser();
+  if (g.kind === 'solo') {
+    if (!g.done) { location.replace(`#/spielen/${id}`); return null; }
+    return h('div', { className: 'card big result' }, h('h1', null, g.mine === g.perRound ? 'Alles richtig!' : 'Geschafft!'),
+      h('p', { className: 'points' }, `${g.mine}/${g.perRound}`), h('p', { className: 'muted' }, 'Fragen richtig beantwortet'),
+      h('div', { className: 'stack' }, marks(g.list[0].mine, g.perRound, 'Deine Antworten'),
+        h('a', { className: 'btn wide go', href: '#/solo' }, 'Noch eine Runde'), h('a', { className: 'btn wide plain', href: '#/' }, 'Fertig')));
+  }
+  if (!g.done && !g.myTurn) poll(12000);
+  const headline = g.done
+    ? { won: 'Du hast gewonnen!', lost: `${g.opponent.name} gewinnt`, draw: 'Unentschieden' }[g.result]
+    : g.phase === 'choose' && g.myTurn ? 'Wähle eine Kategorie' : g.myTurn ? 'Du bist dran' : `Warte auf ${g.opponent.name}`;
+  return [
+    h('div', { className: 'card big' },
+      h('div', { className: 'versus' }, h('div', null, avatar(user.name), h('b', null, user.name)), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`), h('div', null, avatar(g.opponent.name, true), h('b', null, g.opponent.name))),
+      h('h1', { className: 'headline' }, headline),
+      g.done && g.forfeited && h('p', { className: 'muted' }, 'Das Duell wurde aufgegeben oder nach 7 Tagen ohne Zug beendet.'),
+      g.done && h('p', null, h('button', { className: 'wide go', onclick: action(() => startDuel(g.opponent.id)) }, 'Revanche')),
+      g.myTurn && g.phase === 'play' && h('p', null, h('a', { className: 'btn wide go', href: `#/spielen/${id}` }, `Runde ${g.round + 1} spielen`))),
+    g.choices && h('div', { className: 'picks' }, g.choices.map((c) => h('button', { className: 'pick', cat: c, onclick: action(async () => { await rpc('choose_category', { p_id: id, p_category: c }); go(`#/spielen/${id}`); }) }, catName(c)))),
+    h('div', { className: 'card rounds' }, Array.from({ length: g.rounds }, (_, i) => {
+      const r = g.list[i];
+      return h('div', { className: 'round', cat: r?.category }, marks(r?.mine, g.perRound, 'Du'), h('span', { className: 'cat' }, r ? catName(r.category) : `Runde ${i + 1}`), marks(r?.theirs, g.perRound, g.opponent.name));
+    })),
+    !g.done && h('p', null, h('button', { className: 'link', onclick: action(async () => { if (await ask('Duell wirklich aufgeben? Dann gewinnt dein Gegner.', 'Aufgeben')) { await rpc('give_up', { p_id: id }); render(); } }) }, 'Duell aufgeben')),
+  ];
+}
+const startDuel = async (opponentId) => go(`#/spiel/${await rpc('start_duel', { p_opponent: opponentId })}`);
+
+// ---------- Freunde ----------
+async function friendsView() {
+  const f = await rpc('get_friends');
+  const url = `${backend.BASE}#/einladung/${user.inviteCode}`;
+  const share = async () => {
+    if (navigator.share) {
+      try { return await navigator.share({ title: 'Bibelquiz', text: `${user.name} fordert dich zum Bibelquiz heraus!`, url }); } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link kopiert.'); } catch { await ask(`Dein Einladungslink: ${url}`, 'Fertig'); }
+  };
+  const act = (name, id) => action(async () => { await rpc(name, { p_id: id }); await render(); });
+  return [
+    h('h1', null, 'Freunde'),
+    f.incoming.length > 0 && [h('h2', null, 'Anfragen an dich'), f.incoming.map((x) => h('div', { className: 'card row turn' }, h('b', null, x.name),
+      h('span', { className: 'row' }, h('button', { className: 'go', onclick: act('accept_friend', x.id) }, 'Annehmen'), h('button', { className: 'plain', onclick: act('remove_friend', x.id) }, 'Ablehnen'))))],
+    h('h2', null, 'Herausfordern'),
+    f.friends.length ? f.friends.map((x) => h('div', { className: 'card row' }, h('b', null, x.name),
+      h('span', { className: 'row' }, h('button', { onclick: action(() => startDuel(x.id)) }, 'Duell starten'),
+        h('button', { className: 'link', 'aria-label': `${x.name} entfernen`, onclick: action(async () => { if (await ask(`${x.name} aus deinen Freunden entfernen?`, 'Entfernen')) { await rpc('remove_friend', { p_id: x.id }); await render(); } }) }, 'Entfernen'))))
+      : h('p', { className: 'muted' }, 'Lade jemanden ein, dann könnt ihr euch duellieren.'),
+    h('h2', null, 'Freunde einladen'),
+    h('div', { className: 'card' }, h('p', null, 'Wer deinen Link öffnet, wird direkt mit dir verbunden.'), h('button', { className: 'wide', onclick: action(share) }, 'Einladungslink teilen')),
+    h('div', { className: 'card' }, form(null, async (v) => { await rpc('request_friend', { p_name: v.name }); await render(); toast('Anfrage gesendet.'); },
+      h('label', { htmlFor: 'fname' }, 'Oder über den Spielernamen'), h('div', { className: 'inline' }, h('input', { id: 'fname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Anfragen')), 'error')),
+    f.outgoing.length > 0 && h('p', { className: 'muted' }, `Noch nicht beantwortet: ${f.outgoing.map((x) => x.name).join(', ')}`),
+  ];
+}
+function pendingInvite(code) {
+  try {
+    if (code === undefined) return localStorage.getItem('einladung');
+    if (code) localStorage.setItem('einladung', code); else localStorage.removeItem('einladung');
+  } catch { /* ohne Speicher geht es auch */ }
+  return null;
+}
+async function inviteView(code) {
+  const name = await rpc('invite_name', { p_code: code });
+  if (!name) { toast('Dieser Einladungslink ist ungültig.'); pendingInvite(null); location.replace('#/'); return null; }
+  // Über die Bestätigungs-E-Mail hinweg merken, damit die Einladung danach weitergeht.
+  pendingInvite(user ? null : code);
+  if (!user) return authView(`${name} lädt dich ein. Leg ein Konto an, dann könnt ihr euch duellieren.`);
+  if (code === user.inviteCode) { location.replace('#/freunde'); return null; }
+  return [brand(`${name} lädt dich ein`, 'Werdet Freunde, dann könnt ihr euch duellieren.'),
+    h('div', { className: 'card big stack' }, h('button', { className: 'wide go', onclick: action(async () => { await rpc('accept_invite', { p_code: code }); toast(`Du und ${name} seid jetzt befreundet.`); location.replace('#/freunde'); }) }, 'Als Freund hinzufügen'),
+      h('a', { className: 'btn wide plain', href: '#/' }, 'Nicht jetzt'))];
+}
+
+// ---------- Fragen ----------
+async function questionsView() {
+  const list = await rpc('my_questions');
+  const names = { pending: 'Wird geprüft', approved: 'Im Spiel', rejected: 'Zurückgegeben', retired: 'Nicht mehr im Spiel' };
+  return [
+    h('h1', null, 'Deine Fragen'),
+    h('p', { className: 'muted' }, 'Alle Fragen im Quiz kommen von Spielerinnen und Spielern. Jede wird einmal geprüft, bevor sie ins Spiel kommt.'),
+    h('p', null, h('a', { className: 'btn wide go', href: '#/frage/neu' }, 'Frage vorschlagen')),
+    list.map((q) => h('article', { className: 'card' },
+      h('div', { className: 'row' }, h('span', { className: `tag ${q.status}` }, names[q.status]), h('span', { className: 'tag' }, passage(q).reference)),
+      h('h3', null, q.text),
+      q.status === 'approved' && h('p', { className: 'small muted' }, `${LEVELS[q.level]} · ${q.answered ? `${q.correctCount} von ${q.answered} richtig` : 'noch nicht gespielt'}`),
+      q.reviewNote && h('p', { className: 'notice' }, q.reviewNote),
+      ['pending', 'rejected'].includes(q.status) && h('div', { className: 'row' }, h('a', { href: `#/frage/${q.id}` }, 'Überarbeiten'),
+        h('button', { className: 'link', onclick: action(async () => { if (await ask('Diese Frage löschen?', 'Löschen')) { await rpc('withdraw_question', { p_id: q.id }); await render(); } }) }, 'Löschen')))),
+  ];
+}
+async function questionFormView(id) {
+  const q = id === 'neu' ? null : (await rpc('my_questions')).find((x) => x.id === Number(id));
+  const fields = questionFields(q);
+  return [
+    h('h1', null, q ? 'Frage überarbeiten' : 'Frage vorschlagen'),
+    q?.reviewNote && h('p', { className: 'notice' }, q.reviewNote),
+    form({ className: 'stack' }, async () => {
+      await (q ? rpc('revise_question', { p_id: q.id, p_question: fields.read() }) : rpc('submit_question', { p_question: fields.read() }));
+      toast('Danke! Deine Frage wird jetzt geprüft.');
+      go('#/fragen');
+    }, fields.el, 'error', h('button', { className: 'wide go' }, 'Zur Prüfung senden')),
+  ];
+}
+async function reviewView() {
+  const { pending, reported } = await rpc('get_review');
+  const refresh = async () => { await refreshUser(); await render(); };
+  return [
+    h('h1', null, 'Fragen prüfen'),
+    reported.length > 0 && [h('h2', null, 'Gemeldete Fragen'), reported.map((q) => h('article', { className: 'card' }, h('h3', null, q.text), optionList(q), verses(q),
+      q.reports.map((r) => h('p', { className: 'notice' }, r)),
+      h('div', { className: 'row' }, h('button', { className: 'plain', onclick: action(async () => { await rpc('resolve_reports', { p_id: q.id, p_retire: false }); await refresh(); }) }, 'Frage ist in Ordnung'),
+        h('button', { className: 'danger', onclick: action(async () => { await rpc('resolve_reports', { p_id: q.id, p_retire: true }); await refresh(); }) }, 'Aus dem Spiel nehmen'))))],
+    h('h2', null, pending.length ? `${plural(pending.length, 'neuer Vorschlag', 'neue Vorschläge')}` : 'Alles geprüft'),
+    pending.map((q) => {
+      const own = q.authorId === user.id;
+      if (own && user.role !== 'admin') return h('article', { className: 'card' }, h('h3', null, q.text), h('p', { className: 'muted' }, 'Deine eigene Frage prüft jemand anderes.'));
+      const body = h('div');
+      let fields = null;
+      const draw = () => body.replaceChildren(...(fields ? [fields.el] : [h('h3', null, q.text), optionList(q), verses(q), ...(q.explanation ? [h('p', null, q.explanation)] : [])]));
+      draw();
+      return h('article', { className: 'card' },
+        h('div', { className: 'row' }, h('span', { className: 'tag' }, `Von ${q.author}`), h('button', { className: 'link', onclick: (e) => { fields = fields ? null : questionFields(q); e.target.textContent = fields ? 'Änderungen verwerfen' : 'Bearbeiten'; draw(); } }, 'Bearbeiten')),
+        body,
+        q.similar.length > 0 && h('div', { className: 'notice small' }, 'Schon im Spiel zum selben Kapitel:', q.similar.map((s) => h('div', null, `„${s}“`))),
+        form(null, async (v, act) => { await rpc('review_question', { p_id: q.id, p_action: act, p_note: v.note, p_question: fields?.read() ?? null }); toast(act === 'approve' ? 'Frage ist im Spiel.' : 'Frage zurückgegeben.'); await refresh(); },
+          h('label', null, 'Hinweis (nötig, wenn du zurückgibst)', h('input', { name: 'note', maxLength: 500 })), 'error',
+          h('p', { className: 'row' }, h('button', { className: 'go', value: 'approve' }, 'Freigeben'), h('button', { className: 'plain', value: 'reject' }, 'Zurückgeben'))));
+    }),
+  ];
+}
+
+// ---------- Profil ----------
+async function profileView() {
+  const s = user.stats;
+  const progress = await rpc('get_progress');
+  const team = user.role === 'admin' ? await rpc('get_team') : null;
+  return [
+    h('h1', null, user.name),
+    h('div', { className: 'card' },
+      h('p', null, h('b', null, s.answered ? `${Math.round((100 * s.correct) / s.answered)} %` : '–'), ` richtig (${s.correct} von ${s.answered})`),
+      h('p', null, h('b', null, String(s.won)), ` von ${plural(s.duels, 'Duell', 'Duellen')} gewonnen`)),
+    h('h2', null, 'Dein Fortschritt'),
+    h('p', { className: 'muted' }, 'So viele Fragen je Bereich hast du schon richtig beantwortet.'),
+    h('div', { className: 'card' }, progress.map((p) => h('div', { className: 'progress', cat: p.id },
+      h('div', { className: 'row' }, h('span', null, catName(p.id)), h('b', null, `${p.known} von ${p.total}`)),
+      h('progress', { max: p.total || 1, value: p.known, 'aria-label': catName(p.id) })))),
+    team && [h('h2', null, 'Prüf-Team'), h('div', { className: 'card' },
+      team.map((t) => h('div', { className: 'row' }, h('span', null, t.name, h('span', { className: 'muted' }, t.role === 'admin' ? ' (Admin)' : '')),
+        t.role === 'reviewer' && h('button', { className: 'link', onclick: action(async () => { await rpc('set_reviewer', { p_name: t.name, p_reviewer: false }); await render(); }) }, 'Entfernen'))),
+      form(null, async (v) => { await rpc('set_reviewer', { p_name: v.name, p_reviewer: true }); await render(); }, h('label', { htmlFor: 'rname' }, 'Spielername hinzufügen'), h('div', { className: 'inline' }, h('input', { id: 'rname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Hinzufügen')), 'error'))],
+    h('h2', null, 'Konto'),
+    h('p', null, user.email),
+    h('details', { className: 'card' }, h('summary', null, 'E-Mail-Adresse ändern'),
+      form(null, async (v) => { await backend.changeEmail(user.email, v); await render(); toast('Bitte bestätige die Änderung über die Links, die wir an beide Adressen geschickt haben.'); },
+        h('label', null, 'Neue E-Mail-Adresse', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
+        h('label', null, 'Passwort zur Bestätigung', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), 'error', h('p', null, h('button', null, 'Speichern')))),
+    h('button', { className: 'plain wide', onclick: action(async () => { await backend.logout(); user = null; go('#/'); }) }, 'Abmelden'),
+    h('details', { className: 'card solution' }, h('summary', null, 'Konto löschen'),
+      form(null, async (v) => { await backend.deleteAccount(user.email, v); user = null; toast('Dein Konto wurde gelöscht.'); go('#/'); },
+        h('p', null, 'Dein Name, deine E-Mail-Adresse, dein Zugang und deine Freundesliste werden gelöscht, laufende Duelle enden. Freigegebene Fragen bleiben ohne deinen Namen im Spiel.'),
+        h('label', null, 'Passwort zur Bestätigung', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), 'error', h('p', null, h('button', { className: 'danger' }, 'Endgültig löschen')))),
+  ];
+}
+
+// ---------- Navigation ----------
+const ROUTES = [
+  [/^#\/solo$/, soloView, 0], [/^#\/spielen\/(\d+)$/, playView, 0], [/^#\/spiel\/(\d+)$/, gameView, 0],
+  [/^#\/freunde$/, friendsView, 1], [/^#\/fragen$/, questionsView, 2], [/^#\/frage\/(neu|\d+)$/, questionFormView, 2],
+  [/^#\/pruefen$/, reviewView, 3], [/^#\/profil$/, profileView, 4],
+];
+function drawNav(active) {
+  const items = [['#/', 'Spielen', 'play'], ['#/freunde', 'Freunde', 'friends'], ['#/fragen', 'Fragen', 'question'], user?.role !== 'user' && ['#/pruefen', 'Prüfen', 'check', user?.toReview], ['#/profil', 'Profil', 'person']];
+  nav.hidden = !user;
+  nav.replaceChildren(...items.flatMap((it, i) => (it ? [h('a', { href: it[0], 'aria-current': i === active ? 'page' : null }, icon(it[2]), it[1], it[3] > 0 && h('span', { className: 'n' }, String(it[3])))] : [])));
+}
+function poll(ms) {
+  const timer = setInterval(() => { if (!document.hidden) render({ quiet: true }); }, ms);
+  cleanup.push(() => clearInterval(timer));
+}
+async function render(options) {
+  const quiet = options?.quiet === true;
+  const nr = ++current;
+  cleanup.forEach((f) => f());
+  cleanup = [];
+  const hash = location.hash || '#/';
+  const invite = hash.match(/^#\/einladung\/([\w-]+)$/);
+  const found = ROUTES.map(([re, view, tab]) => [hash.match(re), view, tab]).find((r) => r[0]);
+  const reset = hash === '#/passwort' && user;
+  let content;
+  try {
+    drawNav(found?.[2] ?? 0);
+    content = reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](found[0][1]) : await homeView();
+  } catch (e) {
+    if (nr !== current) return;
+    if (e.login) { await backend.logout(); user = null; return render(); }
+    if (quiet) { poll(30000); return; }
+    content = h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), h('div', { className: 'row' }, h('button', { onclick: render }, 'Erneut versuchen'), h('a', { href: '#/' }, 'Zur Startseite')));
+  }
+  if (nr !== current || !content) return;
+  app.replaceChildren(...[content].flat(Infinity).filter(Boolean));
+  if (!quiet) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
+}
+addEventListener('hashchange', async () => { if (user && /^#\/(profil|)$/.test(location.hash)) await refreshUser().catch(() => {}); render(); });
+
+try {
+  await refreshUser();
+  if (backend.arrivedWith === 'recovery' && user) history.replaceState(null, '', '#/passwort');
+  else if (backend.arrivedWith) {
+    history.replaceState(null, '', '#/');
+    toast(backend.arrivedWith === 'error' ? 'Dieser Link ist abgelaufen oder wurde schon benutzt.' : user ? 'Deine E-Mail-Adresse ist bestätigt.' : 'Bitte melde dich an.');
+  }
+  render();
+} catch (e) {
+  app.replaceChildren(h('p', { className: 'error' }, e.message), h('button', { onclick: () => location.reload() }, 'Neu laden'));
+}
