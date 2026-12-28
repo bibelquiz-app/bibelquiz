@@ -17,6 +17,7 @@ const catName = (id) => [...categories, ...topics].find((c) => c.id === id)?.nam
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 async function refreshUser() { user = await backend.loadUser(); }
+let fresh = null; // laufendes Nachladen des Spielers beim Seitenwechsel, gleichzeitig mit den Daten der Ansicht
 
 // ---------- Bausteine ----------
 const avatar = (name, other) => h('span', { className: `avatar ${other ? 'other' : ''}`, 'aria-hidden': 'true' }, [...name][0].toUpperCase());
@@ -106,7 +107,7 @@ function questionFields(q, place) {
   const shown = new Set();
   const hint = h('p', { className: 'small muted', role: 'status' }, 'Noch in Erprobung: Nicht jeder Vorschlag passt.');
   const label = h('span', null, 'Falsche Antworten vorschlagen');
-  const suggest = h('button', { type: 'button', className: 'plain wide' }, label, h('span', { className: 'beta' }, 'Beta'));
+  const suggest = h('button', { type: 'button', className: 'wide outline' }, label, h('span', { className: 'beta' }, 'Beta'));
   suggest.onclick = () => {
     const right = options.find((o) => o.radio.checked);
     if (!right?.input.value.trim()) {
@@ -228,7 +229,7 @@ async function loadDuels() {
 }
 async function homeView() {
   if (pendingInvite()) { location.replace(`#/einladung/${pendingInvite()}`); return null; }
-  const { running, done } = await loadDuels();
+  const [{ running, done }] = await Promise.all([loadDuels(), fresh]);
   poll(20000);
   const open = user.goal - user.today;
   return [
@@ -289,6 +290,8 @@ async function playView(id) {
 
   const end = performance.now() + q.msLeft;
   const bar = h('i');
+  // Läuft als Animation auf der Grafikeinheit und bleibt so auch bei wenig Rechenleistung flüssig.
+  const run = bar.animate([{ transform: `scaleX(${q.msLeft / (q.seconds * 1000)})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, q.msLeft), fill: 'both' });
   const timer = h('div', { className: 'timer', role: 'timer', 'aria-label': `${q.seconds} Sekunden Zeit` }, bar);
   const worth = h('span', { className: 'worth', 'aria-hidden': 'true' });
   const after = h('div', { 'aria-live': 'polite' });
@@ -297,6 +300,7 @@ async function playView(id) {
     if (sent) return;
     sent = true;
     clearInterval(tick);
+    run.pause();
     buttons.forEach((b) => { b.disabled = true; });
     let r;
     try { r = await rpc('answer_question', { p_id: id, p_play: q.playId, p_option: optionId }); } catch (e) {
@@ -326,15 +330,14 @@ async function playView(id) {
   const buttons = q.options.map((o) => h('button', { className: 'answer', onclick: () => answer(o.id) }, h('span', null, o.text)));
   const draw = () => {
     const left = Math.max(0, end - performance.now());
-    bar.style.transform = `scaleX(${left / (q.seconds * 1000)})`;
     timer.classList.toggle('low', left < 8000);
     // Gleiche Rechnung wie in der Datenbank (quiz.close_play), hier nur zur Anzeige.
-    worth.textContent = q.worth > 0 ? plural(Math.max(1, Math.round(q.worth * (1 + Math.min(1, left / 1000 / (q.seconds - 3))))), 'Punkt', 'Punkte') : '';
+    const text = q.worth > 0 ? plural(Math.max(1, Math.round(q.worth * (1 + Math.min(1, left / 1000 / (q.seconds - 3))))), 'Punkt', 'Punkte') : '';
+    if (worth.textContent !== text) worth.textContent = text;
     if (!left) answer(null);
   };
-  const tick = setInterval(draw, 100);
+  const tick = setInterval(draw, 200);
   cleanup.push(() => clearInterval(tick));
-  bar.style.transform = `scaleX(${q.msLeft / (q.seconds * 1000)})`;
 
   const leave = async () => {
     const duel = q.kind === 'duel';
@@ -371,8 +374,7 @@ function report(questionId) {
 }
 
 async function gameView(id) {
-  const g = await rpc('get_game', { p_id: id });
-  const [answers] = await Promise.all([rpc('get_answers', { p_game: Number(id), p_wrong: false }), refreshUser()]);
+  const [g, answers] = await Promise.all([rpc('get_game', { p_id: id }), rpc('get_answers', { p_game: Number(id), p_wrong: false }), refreshUser()]);
   const open = (round) => (pos) => showAnswer(answers.find((a) => a.round === round && a.pos === pos));
   if (g.kind === 'solo') {
     if (!g.done) { location.replace(`#/spielen/${id}`); return null; }
@@ -415,7 +417,8 @@ function readingCard() {
     h('span', { className: 'muted' }, last ? `Heute gelesen: ${place({ book: last.book, from: last.chapter })}. Was weißt du noch?` : next ? `Weiter mit ${place({ book: next.book, from: next.chapter })}` : 'Was hast du heute gelesen?')));
 }
 let chosenText = null;
-function readingView() {
+async function readingView() {
+  await fresh;
   let info = user.reading;
   const start = info.today.at(-1) ?? info.next ?? { book: 43, chapter: 1 };
   const text = chosenText ?? { book: start.book, from: start.chapter, to: start.chapter };
@@ -463,7 +466,7 @@ function readingView() {
 
 // ---------- Freunde ----------
 async function friendsView() {
-  const [f, duels] = await Promise.all([rpc('get_friends'), loadDuels()]);
+  const [f, duels] = await Promise.all([rpc('get_friends'), loadDuels(), fresh]);
   poll(20000);
   const url = `${backend.BASE}#/einladung/${user.inviteCode}`;
   const share = async () => {
@@ -585,9 +588,8 @@ const BADGES = [
   ['likes', 'Gern gespielt', (n) => `${n} Lob für deine Fragen`, [1, 25, 100]],
 ];
 async function profileView() {
+  const [progress, b, team] = await Promise.all([rpc('get_progress'), rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, fresh]);
   const s = user.stats;
-  const [progress, b] = await Promise.all([rpc('get_progress'), rpc('get_badges')]);
-  const team = user.role === 'admin' ? await rpc('get_team') : null;
   return [
     h('h1', null, user.name),
     h('div', { className: 'card today' }, h('span', { className: 'stage' }, h('b', null, String(user.stage)), 'Stufe'),
@@ -643,16 +645,20 @@ const ROUTES = [
 function drawNav(active) {
   const items = [['#/', 'Spielen', 'play'], ['#/freunde', 'Freunde', 'friends', user?.myTurns], ['#/fragen', 'Fragen', 'question'], user?.role !== 'user' && ['#/pruefen', 'Prüfen', 'check', user?.toReview], ['#/profil', 'Profil', 'person']];
   nav.hidden = !user;
-  nav.replaceChildren(...items.flatMap((it, i) => (it ? [h('a', { href: it[0], 'aria-current': i === active ? 'page' : null }, icon(it[2]), it[1], it[3] > 0 && h('span', { className: 'n' }, String(it[3])))] : [])));
+  const links = h('div', null, items.flatMap((it, i) => (it ? [h('a', { href: it[0], 'aria-current': i === active ? 'page' : null }, icon(it[2]), it[1], it[3] > 0 && h('span', { className: 'n' }, String(it[3])))] : [])));
+  if (links.innerHTML !== nav.innerHTML) nav.replaceChildren(...links.childNodes);
 }
+// Nicht aktualisieren, solange jemand etwas eintippt oder eine Rückfrage offen ist.
+const busy = () => document.querySelector('dialog') || [...app.querySelectorAll('input:not([type=radio]), textarea')].some((el) => el.value || el === document.activeElement);
 function poll(ms) {
-  // Nicht aktualisieren, solange jemand etwas eintippt oder eine Rückfrage offen ist.
-  const busy = () => document.querySelector('dialog') || [...app.querySelectorAll('input:not([type=radio]), textarea')].some((el) => el.value || el === document.activeElement);
   const timer = setInterval(() => { if (!document.hidden && !busy()) render({ quiet: true }); }, ms);
   cleanup.push(() => clearInterval(timer));
 }
+// Zuletzt gezeigte Hauptseiten: erscheinen beim Wechsel sofort und werden ausgetauscht, sobald neue Daten da sind.
+const pages = new Map();
+const TABS = ['#/', '#/freunde', '#/fragen', '#/profil'];
 async function render(options) {
-  const quiet = options?.quiet === true;
+  let quiet = options?.quiet === true;
   const nr = ++current;
   cleanup.forEach((f) => f());
   cleanup = [];
@@ -660,9 +666,17 @@ async function render(options) {
   const invite = hash.match(/^#\/einladung\/([\w-]+)$/);
   const found = ROUTES.map(([re, ...rest]) => [hash.match(re), ...rest]).find((r) => r[0]);
   const reset = hash === '#/passwort' && user;
+  const active = PUBLIC[hash] ? -1 : found?.[2] ?? 0;
   let content;
+  if (!user) pages.clear();
   try {
-    drawNav(PUBLIC[hash] ? -1 : found?.[2] ?? 0);
+    drawNav(active);
+    if (options?.moved && pages.has(hash)) {
+      app.replaceChildren(...pages.get(hash));
+      scrollTo(0, 0);
+      app.focus({ preventScroll: true });
+      quiet = true;
+    }
     content = PUBLIC[hash] ? [backLink('#/', user ? 'Startseite' : 'Zur Anmeldung'), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](...found[0].slice(1)) : await homeView();
   } catch (e) {
     if (nr !== current) return;
@@ -671,12 +685,39 @@ async function render(options) {
     content = h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), h('div', { className: 'row' }, h('button', { onclick: render }, 'Erneut versuchen'), h('a', { href: '#/' }, 'Zur Startseite')));
   }
   if (nr !== current || !content) return;
-  if (found && !found[0][0].startsWith('#/spielen')) drawNav(found[2]);
+  if (!hash.startsWith('#/spielen')) drawNav(active);
   if (found?.[3] && user) content = [backLink(...found[3]), content];
-  app.replaceChildren(...[content, !/^#\/spielen/.test(hash) && footer()].flat(Infinity).filter(Boolean));
+  const page = h('div', null, content, !/^#\/spielen/.test(hash) && footer());
+  // Hat sich nichts geändert oder tippt gerade jemand, bleibt die Seite stehen (kein Ruckeln beim Scrollen).
+  if (!quiet || (page.innerHTML !== app.innerHTML && !busy())) app.replaceChildren(...page.childNodes);
+  if (user && TABS.includes(hash)) pages.set(hash, [...app.childNodes]);
   if (!quiet) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
 }
-addEventListener('hashchange', async () => { if (user && /^#\/(profil|lesen|freunde|)$/.test(location.hash)) await refreshUser().catch(() => {}); render(); });
+addEventListener('hashchange', () => {
+  fresh = user && /^#\/(profil|lesen|freunde|)$/.test(location.hash) ? refreshUser().catch(() => {}) : null;
+  render({ moved: true });
+});
+// Langes Drücken auf Knöpfe und Menüpunkte soll weder ein Menü öffnen noch etwas verschieben.
+for (const type of ['contextmenu', 'dragstart']) addEventListener(type, (e) => { if (e.target.closest?.('button, summary, a[href^="#"], label')) e.preventDefault(); });
+
+// ---------- Neue Fassung holen ----------
+// GitHub gibt allen Dateien denselben Zeitstempel. Ist er neuer als der dieser Seite, einmal alles frisch laden.
+let checked = 0;
+async function checkUpdate() {
+  if (document.hidden || Date.now() - checked < 60000 || /^#\/spielen/.test(location.hash) || busy()) return;
+  checked = Date.now();
+  try {
+    const live = Date.parse((await fetch(backend.BASE, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'));
+    if (!(live > Date.parse(document.lastModified))) return;
+    const files = performance.getEntriesByType('resource').map((e) => e.name.split('#')[0]).filter((n) => n.startsWith(backend.BASE) && /\.(js|css)$/.test(n));
+    await Promise.all([backend.BASE, ...new Set(files)].map((f) => fetch(f, { cache: 'reload' })));
+    if (!/^#\/spielen/.test(location.hash) && !busy()) location.reload();
+  } catch { /* offline: beim nächsten Mal */ }
+}
+// Direkt nach einem Neuladen nicht gleich noch einmal, sonst könnte es im Kreis gehen.
+if (performance.getEntriesByType('navigation')[0]?.type === 'reload') checked = Date.now();
+else if (!backend.arrivedWith) checkUpdate();
+document.addEventListener('visibilitychange', checkUpdate);
 
 try {
   await refreshUser();
