@@ -29,7 +29,7 @@ const MESSAGES = {
 };
 function check({ data, error }) {
   if (!error) return data;
-  const offline = error.name === 'AuthRetryableFetchError' || /fetch/i.test(error.message ?? '');
+   const offline = !error.status && (error.name === 'AuthRetryableFetchError' || /fetch/i.test(error.message ?? ''));
   const text = error.code === 'P0001' ? error.message : MESSAGES[error.code] ?? (offline ? 'Keine Verbindung. Bitte prüfe dein Internet.' : 'Da ist etwas schiefgelaufen. Bitte versuche es noch einmal.');
   if (error.code !== 'P0001' && !MESSAGES[error.code]) console.error(error);
   throw Object.assign(new Error(text), { code: error.code, login: error.hint === 'login' || error.code === 'PGRST301' || error.code === 'PGRST303' });
