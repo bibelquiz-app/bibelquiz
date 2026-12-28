@@ -137,3 +137,9 @@ footer { display: flex; justify-content: center; gap: 1.5rem; margin-top: 2.2rem
 .mbar { display: flex; gap: .6rem; align-items: center; } .mbar span { flex: 1; min-width: 0; background: var(--card); border-radius: 999px; padding: .5rem 1rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mbar i { padding: .45rem; border-radius: 14px; background: var(--card); }
 .mrow { display: flex; justify-content: space-between; align-items: center; gap: .6rem; background: var(--card); border-radius: 14px; padding: .6rem .9rem; color: var(--muted); } .mrow.tap { color: var(--ink); font-weight: 600; } .mrow b { color: var(--petrol); padding: .15rem .6rem; border-radius: 10px; } .mapp { display: flex; align-items: center; gap: .8rem; padding: .3rem .4rem; font-weight: 500; } .mapp img { width: 48px; height: 48px; border-radius: 12px; }
 .tap { box-shadow: 0 0 0 3px var(--sun); } @media (prefers-reduced-motion: no-preference) { .tap { animation: tap 1.6s ease-in-out infinite; } @keyframes tap { 50% { box-shadow: 0 0 0 7px #ffc93366; } } }
+
+/* Schwierigkeit für Spieler, Bibellese */
+.strength { display: inline-flex; align-items: flex-end; gap: .55rem; font-weight: 600; } .bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 1.15em; margin-bottom: .2em; }
+.bars i { width: 5px; border-radius: 2px; background: currentColor; opacity: .25; } .bars .on { opacity: 1; } .bars i:nth-child(1) { height: 28%; } .bars i:nth-child(2) { height: 46%; } .bars i:nth-child(3) { height: 64%; } .bars i:nth-child(4) { height: 82%; } .bars i:nth-child(5) { height: 100%; }
+.facts { margin-top: .8rem; }
+.reading { margin-top: .85rem; } .reading svg { width: 2.2rem; height: 2.2rem; flex: none; color: var(--petrol); } .ref + .stack { margin-top: 1.2rem; }
