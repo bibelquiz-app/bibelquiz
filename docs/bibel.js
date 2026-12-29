@@ -74,7 +74,11 @@ const VERSES = [
   [25],
   [20,29,22,11,14,17,17,13,21,11,19,18,18,20,8,21,18,24,21,15,27,21],
 ];
-export const books = NAMES.map((name, i) => ({ nr: i + 1, name, verses: VERSES[i] }));
+const SHORT = ('1Mo 2Mo 3Mo 4Mo 5Mo Jos Ri Rt 1Sam 2Sam 1Kön 2Kön 1Chr 2Chr Esr Neh Est Hi Ps Spr Pred Hld Jes Jer Klgl Hes Dan Hos Joel Am Ob Jon Mi Nah '
+  + 'Hab Zef Hag Sach Mal Mt Mk Lk Joh Apg Röm 1Kor 2Kor Gal Eph Phil Kol 1Thes 2Thes 1Tim 2Tim Tit Phlm Hebr Jak 1Petr 2Petr 1Joh 2Joh 3Joh Jud Offb').split(' ');
+// Letztes Buch jedes Bereichs, wie quiz.category() in der Datenbank
+const AREAS = [[5, 'mose'], [17, 'geschichte'], [22, 'weisheit'], [39, 'propheten'], [43, 'evangelien'], [66, 'apostel']];
+export const books = NAMES.map((name, i) => ({ nr: i + 1, name, short: SHORT[i], category: AREAS.find(([last]) => i < last)[1], verses: VERSES[i] }));
 export const categories = [
   { id: 'mose', name: 'Fünf Bücher Mose' }, { id: 'geschichte', name: 'Geschichte Israels' }, { id: 'weisheit', name: 'Psalmen & Weisheit' },
   { id: 'propheten', name: 'Propheten' }, { id: 'evangelien', name: 'Evangelien' }, { id: 'apostel', name: 'Apostel, Briefe & Offenbarung' },

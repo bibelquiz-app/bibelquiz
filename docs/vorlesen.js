@@ -23,27 +23,23 @@ function voice() {
 }
 
 let current = null; // hält die laufenden Texte fest, sonst brechen manche Browser mitten im Satz ab
-let marked = null;
-const mark = (el) => { marked?.classList.remove('reading-now'); marked = el ?? null; marked?.classList.add('reading-now'); };
 export function stopReading() {
   current = null;
-  mark();
   if (canRead && (synth.speaking || synth.pending)) synth.cancel();
 }
-/** Liest [Text, Element] nacheinander vor und hebt das Element dabei hervor. Meldet false, wenn eine deutsche Stimme fehlt. */
-export function read(parts) {
+/** Liest die Texte nacheinander vor. Meldet false, wenn eine deutsche Stimme fehlt. */
+export function read(texts) {
   stopReading();
   const v = voice();
   if (v === null) return false;
-  const run = parts.map(([text, el]) => {
+  const run = texts.map((text) => {
     const u = new SpeechSynthesisUtterance(spoken(text));
     u.lang = 'de-DE';
     if (v) u.voice = v;
-    u.onstart = () => { if (current === run) mark(el); };
     return u;
   });
   current = run;
-  run.at(-1).onend = () => { if (current === run) { current = null; mark(); } };
+  run.at(-1).onend = () => { if (current === run) current = null; };
   run.forEach((u) => synth.speak(u));
   return true;
 }

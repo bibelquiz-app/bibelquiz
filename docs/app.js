@@ -268,25 +268,40 @@ async function homeView() {
   ];
 }
 
-let again = () => startSolo({ level: '', category: '' }); // „Noch eine Runde“
+let again = () => startSolo({ level: '', chosen: [] }); // „Noch eine Runde“
 let readingText = null; // Bibeltext der letzten Runde zur Bibellese
-const startSolo = async (body) => { again = () => startSolo(body); readingText = null; go(`#/spielen/${await rpc('start_solo', { p_level: body.level, p_category: body.category })}`); };
+const startSolo = async (body) => { again = () => startSolo(body); readingText = null; go(`#/spielen/${await rpc('start_solo', { p_level: body.level, p_categories: body.chosen })}`); };
 const startTraining = async () => { again = startTraining; readingText = null; go(`#/spielen/${await rpc('start_training')}`); };
 const soloView = async () => {
   const due = await rpc('get_training');
-  const choice = fold('kategorie', 'Kategorie', 'Alle',
-    chips('category', [['', 'Alle'], ...categories.map((c) => [c.id, c.name])], true),
-    h('p', { className: 'small muted' }, 'Oder ein Thema quer durch die Bibel'), chips('category', topics.map((c) => [c.id, c.name]), true, -1));
-  choice.addEventListener('change', (e) => { choice.querySelector('summary .muted').textContent = e.target.value ? catName(e.target.value) : 'Alle'; });
+  const chip = (value, text) => h('label', { cat: value }, h('input', { type: 'checkbox', name: 'category', value, checked: !value }), h('span', null, text));
+  const choice = fold('kategorie', 'Kategorien', 'Alle',
+    h('p', { className: 'small muted' }, 'Wähle eine oder mehrere aus.'),
+    h('div', { className: 'chips' }, chip('', 'Alle'), categories.map((c) => chip(c.id, c.name))),
+    h('p', { className: 'small muted' }, 'Themen quer durch die Bibel'), h('div', { className: 'chips' }, topics.map((c) => chip(c.id, c.name))));
+  const [all, ...boxes] = choice.querySelectorAll('input');
+  const chosen = () => boxes.filter((b) => b.checked).map((b) => b.value);
+  const showChoice = () => {
+    const ids = chosen();
+    all.checked = !ids.length;
+    choice.querySelector('summary .muted').textContent = !ids.length ? 'Alle' : ids.length === 1 ? catName(ids[0]) : `${ids.length} ausgewählt`;
+  };
+  choice.addEventListener('change', (e) => {
+    if (e.target === all) boxes.forEach((b) => { b.checked = false; });
+    showChoice();
+  });
   return [
     h('h1', null, 'Allein spielen'),
+    form(null, ({ level }) => startSolo({ level, chosen: chosen() }),
+      h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer']]),
+        h('details', { className: 'hint' }, h('summary', null, 'Wie ergibt sich die Schwierigkeit?'),
+          h('p', null, 'Aus den Antworten aller Spieler: Je mehr eine Frage falsch beantworten, desto schwerer wird sie eingestuft.'),
+          h('p', null, 'Am Anfang ist die Stufe geschätzt. Nach je 5 Antworten wird sie neu berechnet. Von jedem Spieler zählt nur die erste Antwort.'),
+          h('p', null, 'Schwerere Fragen bringen mehr Punkte. „Leicht“ enthält auch sehr leichte Fragen, „Schwer“ auch sehr schwere.'))),
+      choice, 'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
     h('div', { className: 'card stack' }, h('h2', null, 'Clever üben'),
       h('p', { className: 'muted' }, due ? `${plural(due, 'Frage wartet, weil sie falsch war oder du sie gemerkt hast', 'Fragen warten, weil sie falsch waren oder du sie gemerkt hast')}. Dazu kommt Neues.` : 'Nichts zu wiederholen. Entdecke neue Fragen!'),
       h('button', { className: 'wide', onclick: action(startTraining) }, 'Üben')),
-    h('h2', null, 'Runde auswählen'),
-    form(null, startSolo,
-      h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer']])),
-      choice, 'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
   ];
 };
 
@@ -343,7 +358,6 @@ async function playView(id) {
     const late = !r.skipped && (optionId == null || r.late);
     if (skip) skip.remove();
     level.replaceChildren(strength(r.difficulty)); // nach der Antwort neu berechnet
-    if (reads() && active) read([[`${r.skipped ? '' : late ? 'Die Zeit ist um. ' : r.correct ? 'Richtig!' : 'Leider falsch. '}${r.correct ? '' : `Richtig ist: ${q.options.find((o) => o.id === r.correctOptionId).text}`}`]]);
     steps[q.nr - 1].className = r.correct ? 'right' : late || r.skipped ? 'none' : 'wrong';
     const next = h('button', { className: 'wide', onclick: render }, q.nr < q.of ? 'Nächste Frage' : 'Zum Ergebnis');
     after.replaceChildren(h('section', { className: 'card solution' },
@@ -375,8 +389,7 @@ async function playView(id) {
   let active = true; // solange diese Frage zu sehen ist
   cleanup.push(() => { active = false; clearInterval(tick); stopReading(); });
 
-  const title = h('h1', null, q.text);
-  const readAll = () => { if (!read([[q.text, title], ...q.options.map((o, i) => [o.text, buttons[i]])])) { setReading(false); showReading(); toast('Auf diesem Gerät fehlt eine deutsche Stimme zum Vorlesen.'); } };
+  const readAll = () => { if (!read([q.text, ...q.options.map((o) => o.text)])) { setReading(false); showReading(); toast('Auf diesem Gerät fehlt eine deutsche Stimme zum Vorlesen.'); } };
   const reader = canRead && h('button', { className: 'reader', onclick: () => { setReading(!reads()); showReading(); if (!reads()) stopReading(); else if (!sent) readAll(); } }, icon('sound'), 'Vorlesen');
   const showReading = () => reader.setAttribute('aria-pressed', String(reads()));
   if (reader) showReading();
@@ -393,7 +406,7 @@ async function playView(id) {
       h('div', { className: 'question' },
         h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), level),
         h('div', { className: 'track', 'aria-hidden': 'true' }, steps),
-        title, worth, timer),
+        h('h1', null, q.text), worth, timer),
       h('div', { className: 'answers' }, buttons, skip)),
     after,
   ];
@@ -481,6 +494,37 @@ function readingCard() {
   return h('a', { className: 'card reading', href: '#/lesen' }, icon('book'), h('span', null, h('b', null, 'Bibellese'), h('br'),
     h('span', { className: 'muted' }, last ? `Heute gelesen: ${place({ book: last.book, from: last.chapter })}. Was weißt du noch?` : next ? `Weiter mit ${place({ book: next.book, from: next.chapter })}` : 'Was hast du heute gelesen?')));
 }
+/** Alle Bücher als Kacheln, je voller desto mehr gelesen; ein Tippen zeigt die Kapitel des Buches. */
+function readingMap(open) {
+  const el = h('div', { className: 'map' });
+  let read = {};
+  const PER_ROW = 6;
+  const has = (b) => read[b.nr]?.length ?? 0;
+  const draw = () => el.replaceChildren(...categories.map((c) => {
+    const list = books.filter((b) => b.category === c.id);
+    const tiles = list.map((b) => h('button', { className: `book${has(b) === b.verses.length ? ' full' : ''}`, 'aria-expanded': String(open === b.nr), 'aria-label': `${b.name}: ${has(b)} von ${b.verses.length} Kapiteln gelesen`,
+      onclick: () => { open = open === b.nr ? 0 : b.nr; draw(); el.querySelector('[aria-expanded=true]')?.focus(); } },
+      b.short, h('i', null, h('i', { style: `width: ${(100 * has(b)) / b.verses.length}%` }))));
+    const at = list.findIndex((b) => b.nr === open);
+    if (at >= 0) {
+      const b = list[at];
+      tiles.splice(Math.min(tiles.length, (Math.floor(at / PER_ROW) + 1) * PER_ROW), 0, h('div', { className: 'chapters' },
+        h('div', { className: 'row' }, h('b', null, b.name), h('span', { className: 'muted' }, `${has(b)} von ${b.verses.length}`)),
+        h('ol', null, b.verses.map((_, i) => { const done = read[b.nr]?.includes(i + 1); return h('li', { className: done ? 'done' : '', 'aria-label': `Kapitel ${i + 1}${done ? ', gelesen' : ''}` }, String(i + 1)); }))));
+    }
+    return h('section', { cat: c.id }, h('h3', null, c.name), h('div', { className: 'shelf' }, tiles));
+  }));
+  return { el, show: (nr) => { open = nr; draw(); }, load: async () => { read = await rpc('get_readings'); draw(); } };
+}
+/** Angestoßenes Zurücksetzen: bis zum Ablauf sichtbar, bei der Bibellese mit Weg zum Profil, dort mit dem Knopf zum Bestätigen. */
+function resetNotice(left, done, button) {
+  const timer = setTimeout(() => done(0), left * 1000);
+  cleanup.push(() => clearTimeout(timer));
+  const until = new Date(Date.now() + left * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return h('div', { className: 'notice' }, h('p', null, h('b', null, 'Bibellese zurücksetzen?'), h('br'), `Noch ist nichts entfernt. Bestätige es bis ${until} Uhr${button.href ? ' in deinem Profil' : ''}, sonst bleibt alles, wie es ist.`),
+    h('div', { className: 'row' }, h('button', { className: 'link', onclick: action(async () => { clearTimeout(timer); done(await rpc('ask_reset', { p_on: false })); }) }, 'Abbrechen'), button));
+}
+const dayMonth = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
 let chosenText = null;
 async function readingView() {
   await fresh;
@@ -491,7 +535,24 @@ async function readingView() {
   const book = h('select', null, books.map((b) => h('option', { value: b.nr }, b.name)));
   const [from, to] = [h('select'), h('select')];
   const box = h('div', { className: 'stack', 'aria-live': 'polite' });
-  const facts = h('p', { className: 'muted' });
+  const facts = h('div');
+  const map = readingMap(text.book);
+  const all = books.reduce((n, b) => n + b.verses.length, 0);
+  const reset = h('div');
+  const drawReset = (left) => reset.replaceChildren(left ? resetNotice(left, drawReset, h('a', { className: 'btn', href: '#/profil' }, 'Zum Profil'))
+    : h('p', { className: 'center' }, h('button', { className: 'link', onclick: action(async () => {
+      if (await ask(`Bibellese zurücksetzen? ${info.chapters === 1 ? 'Dein abgehaktes Kapitel wird' : `Alle ${num(info.chapters)} abgehakten Kapitel werden`} entfernt, auch deine Lese-Serie und die Auszeichnung „Bibelleser“ beginnen von vorn. Zur Sicherheit musst du das danach noch in deinem Profil bestätigen. 7 Tage lang kannst du es wiederherstellen.`, 'Weiter')) { drawReset(await rpc('ask_reset', { p_on: true })); reset.scrollIntoView({ block: 'center' }); }
+    }) }, 'Bibellese zurücksetzen')));
+  const undo = h('div');
+  const loadUndo = async () => {
+    const gone = await rpc('get_removed');
+    undo.replaceChildren(...gone ? [h('p', { className: 'center' }, h('button', { className: 'link', onclick: action(async () => {
+      if (!await ask(`${gone.chapters === 1 ? 'Ein Kapitel kommt' : `${num(gone.chapters)} Kapitel kommen`} zurück, die du am ${dayMonth(gone.at)} zurückgesetzt hast. Was du seitdem abgehakt hast, bleibt.`, 'Zurückholen')) return;
+      info = await rpc('restore_readings'); user.reading = info;
+      toast('Deine Bibellese ist wieder da.');
+      await Promise.all([load(), map.load(), loadUndo()]);
+    }) }, 'Bibellese wiederherstellen'), h('br'), h('span', { className: 'small muted' }, `Möglich bis ${dayMonth(gone.until)}`))] : []);
+  };
   let nr = 0;
   const load = async () => {
     const mine = ++nr;
@@ -499,13 +560,15 @@ async function readingView() {
     const args = { p_book: text.book, p_from: text.from, p_to: text.to };
     const chosen = Array.from({ length: text.to - text.from + 1 }, (_, i) => text.from + i);
     const read = chosen.every((c) => info.today.some((t) => t.book === text.book && t.chapter === c));
-    facts.textContent = `${num(info.chapters)} von ${num(books.reduce((n, b) => n + b.verses.length, 0))} Kapiteln gelesen${info.streak ? ` · Serie: ${plural(info.streak, 'Tag', 'Tage')}` : ''}`;
+    facts.replaceChildren(h('div', { className: 'row' }, h('span', null, `${num(info.chapters)} von ${num(all)} Kapiteln`), info.streak > 0 && h('span', { className: 'muted' }, `Serie: ${plural(info.streak, 'Tag', 'Tage')}`)),
+      h('progress', { max: all, value: info.chapters, 'aria-label': 'Gelesene Kapitel' }));
+    reset.hidden = !info.chapters;
     let q;
     try { q = await rpc('reading_questions', args); } catch (e) { if (mine === nr) box.replaceChildren(h('p', { className: 'error' }, e.message)); return; }
     if (mine !== nr) return;
     const play = async () => { again = play; readingText = { ...text }; go(`#/spielen/${await rpc('start_reading', args)}`); };
     box.replaceChildren(
-      h('button', { className: `wide ${read ? 'plain' : 'go'}`, disabled: read, onclick: action(async () => { info = await rpc('save_reading', args); user.reading = info; toast(`${place(text)} ist abgehakt.`); await load(); }) }, read ? '✓ Heute gelesen' : 'Als gelesen abhaken'),
+      h('button', { className: `wide ${read ? 'plain' : 'go'}`, disabled: read, onclick: action(async () => { info = await rpc('save_reading', args); user.reading = info; toast(`${place(text)} ist abgehakt.`); map.show(text.book); await Promise.all([load(), map.load()]); }) }, read ? '✓ Heute gelesen' : 'Als gelesen abhaken'),
       q.total ? h('button', { className: `wide ${read ? 'go' : ''}`, onclick: action(play) }, plural(q.total, 'Frage', 'Fragen'), ' zum Text beantworten') : h('p', { className: 'notice' }, 'Zu diesem Text gibt es noch keine Fragen. Weißt du eine?'),
       h('a', { className: 'btn wide plain', href: `#/frage/neu/${text.book}/${q.empty[0] ?? text.from}` }, 'Eigene Frage einreichen'),
       h('p', { className: 'small muted' }, [q.total && (q.fresh === q.total ? 'Alles neu für dich.' : q.fresh ? `Davon neu für dich: ${q.fresh}.` : 'Du kennst alle Fragen zu diesem Text schon.'),
@@ -520,13 +583,15 @@ async function readingView() {
     to.replaceChildren(...numbers(text.from, Math.min(n, text.from + 29))); to.value = text.to;
     load();
   };
-  book.onchange = () => { Object.assign(text, { book: Number(book.value), from: 1, to: 1 }); fill(); };
+  book.onchange = () => { Object.assign(text, { book: Number(book.value), from: 1, to: 1 }); map.show(text.book); fill(); };
   from.onchange = () => { text.from = Number(from.value); text.to = text.from; fill(); };
   to.onchange = () => { text.to = Number(to.value); load(); };
   fill();
+  const [left] = await Promise.all([rpc('reset_left'), map.load(), loadUndo()]);
+  drawReset(left);
   return [h('h1', null, 'Bibellese'), h('p', { className: 'muted' }, 'Was hast du heute gelesen?'),
     h('div', { className: 'card' }, h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', from), h('label', null, 'bis', to)), box),
-    facts];
+    h('h2', null, 'Das hast du gelesen'), h('div', { className: 'card' }, facts, map.el), undo, reset];
 }
 
 // ---------- Duelle ----------
@@ -793,9 +858,10 @@ async function statsView() {
   ];
 }
 async function profileView() {
-  const [b, team] = await Promise.all([rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, fresh]);
+  const [b, team, left] = await Promise.all([rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, rpc('reset_left'), fresh]);
   return [
     h('h1', null, user.name),
+    left > 0 && resetNotice(left, () => render(), h('button', { className: 'danger', onclick: action(async () => { user.reading = await rpc('reset_readings'); toast('Zurückgesetzt. 7 Tage lang kannst du es bei der Bibellese wiederherstellen.'); await render(); }) }, 'Jetzt zurücksetzen')),
     h('div', { className: 'card today' }, h('span', { className: 'stage' }, h('b', null, String(user.stage)), 'Stufe'),
       h('div', null, h('div', { className: 'row' }, h('b', null, `${num(user.points)} Punkte`)),
         h('progress', { max: user.stageTo - user.stageFrom, value: user.points - user.stageFrom, 'aria-label': 'Fortschritt bis zur nächsten Stufe' }),

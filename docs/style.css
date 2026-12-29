@@ -6,8 +6,8 @@
   --bg: #edf3f5; --card: #fff; --ink: #10303a; --muted: #4d6670; --line: #d3dfe3; --soft: #e2ecef;
   --petrol: #0b5563; --sun: #ffc933; --sun-ink: #2f2500;
   --right: #14784c; --wrong: #c0304a;
-  --mose: #2a5fc4; --geschichte: #a04d0f; --weisheit: #7443b8; --propheten: #b52f5a; --evangelien: #14784c; --apostel: #0b6b7a; --gemischt: #465a66;
-  --zeit: #8a5a00; --orte: #1f6f8b; --natur: #4d7311; --frauen: #a83a86; --familie: #a8432f; --koenige: #5a4fc0; --wunder: #00756a; --worte: #4b5b8c;
+  --mose: #8c4926; --geschichte: #025cd8; --weisheit: #4037af; --propheten: #cf4303; --evangelien: #986b01; --apostel: #086699; --gemischt: #465a66;
+  --zeit: #6f6a74; --orte: #5e6a19; --natur: #017d03; --frauen: #bf288d; --familie: #b2012f; --koenige: #7c21b0; --wunder: #038075; --worte: #3b435f;
   --cat: var(--petrol);
   --r-l: 28px; --r-m: 18px; --shadow: 0 1px 2px #10303a0f, 0 8px 24px #10303a12;
   --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
@@ -211,8 +211,18 @@ form > .fold { margin: 1.2rem 0; } * + .fold, .fold + .card, .fold + .fold { mar
 /* Vorlesen und Einladen */
 .reader { min-height: 44px; margin: -.5rem 0 .5rem; padding: .4rem 1rem .4rem .75rem; gap: .35rem; background: var(--soft); color: var(--petrol); font-size: .95rem; } .reader svg { width: 1.35rem; height: 1.35rem; }
 .reader[aria-pressed=true] { background: var(--petrol); color: #fff; }
-.reading-now { text-decoration: underline 3px var(--sun); text-underline-offset: 5px; } button.answer.reading-now { text-decoration: none; box-shadow: var(--shadow), inset 0 0 0 3px var(--sun); }
 button.invite { width: 100%; margin-top: .85rem; justify-content: flex-start; gap: .9rem; text-align: left; font-weight: 400; line-height: 1.4; background: var(--card); color: var(--ink); border-radius: var(--r-l); }
 .check-link + .invite { margin-top: -.15rem; } .invite span { flex: 1; } .invite svg { flex: none; width: 1.5rem; height: 1.5rem; } .invite svg:first-child { width: 2.9rem; height: 2.9rem; padding: .6rem; border-radius: 50%; background: var(--sun); color: var(--sun-ink); } .invite + .card { margin-top: .85rem; }
 .qtop { display: flex; justify-content: space-between; align-items: center; gap: .5rem; } .qtop button { white-space: nowrap; }
 @media (max-width: 370px) { .qtop button { font-size: .9rem; } .reader { padding: .4rem .8rem .4rem .6rem; } .qtop .back { padding-right: 0; } }
+form + .card { margin-top: 2rem; }
+.hint { margin-top: .15rem; color: var(--muted); font-size: .925rem; } .hint summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; list-style: none; } .hint summary::-webkit-details-marker { display: none; } .hint p { margin: 0 0 .6rem; } .hint + .card, fieldset + .fold { margin-top: .6rem; }
+@media (max-width: 370px) { fieldset .chips:has([name=level]) { gap: .3rem; } fieldset .chips:has([name=level]) span { padding: .5rem .85rem; } }
+
+/* Lesekarte */
+.map h3 { margin: 1.2rem 0 .5rem; font-size: .925rem; font-weight: 600; } .shelf { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+button.book { position: relative; overflow: hidden; min-height: 46px; padding: 0 0 5px; border-radius: 10px; background: var(--soft); color: var(--ink); font-size: .8125rem; font-weight: 500; }
+.book > i { position: absolute; inset: auto 0 0; height: 6px; background: #10303a14; } .book > i > i { display: block; height: 100%; background: var(--cat); } button.book.full { background: var(--cat); color: #fff; } button.book[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--cat); } button.book.full[aria-expanded=true] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--cat); }
+.chapters { grid-column: 1 / -1; padding: .4rem 0 .6rem; } .chapters ol { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(1.9rem, 1fr)); gap: 4px; }
+.chapters li { min-height: 1.9rem; display: grid; place-items: center; border-radius: 7px; background: var(--soft); color: var(--muted); font-size: .8125rem; } .chapters .done { background: var(--cat); color: #fff; font-weight: 600; }
+.notice .row { margin-top: .6rem; }
