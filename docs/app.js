@@ -671,28 +671,51 @@ async function questionFormView(id, forBook, forChapter) {
     }, fields.el, h('p', { className: 'small muted' }, 'Bitte formuliere deine Frage selbst. Mit dem Absenden erlaubst du, dass sie dauerhaft im Quiz verwendet und bei Bedarf angepasst wird. Dein Spielername steht dann unter der Lösung.'), 'error', h('button', { className: 'wide go' }, 'Zur Prüfung senden')),
   ];
 }
+/** Zeigt eine Frage und verwandelt sie auf Wunsch in Eingabefelder; read() ist null, solange nichts bearbeitet wird. */
+function editable(q, changed) {
+  let fields = null;
+  const body = h('div');
+  const toggle = h('button', { type: 'button', className: 'link', onclick: () => { fields = fields ? null : questionFields(q); draw(); } });
+  const draw = () => {
+    toggle.textContent = fields ? 'Änderungen verwerfen' : 'Bearbeiten';
+    body.replaceChildren(...(fields ? [fields.el] : [h('h3', null, q.text), optionList(q), verses(q), topicTags(q) || '', ...(q.explanation ? [h('p', null, q.explanation)] : [])]));
+    changed?.(!!fields);
+  };
+  draw();
+  return { body, toggle, read: () => fields?.read() ?? null };
+}
+/** Gemeldete Frage: Admins können alles daran ändern, das Prüf-Team kann sie bestätigen oder herausnehmen. */
+function reportedCard(q, refresh) {
+  const done = h('button', { value: 'ok' });
+  const edit = editable(q, (open) => { done.className = open ? 'go' : 'plain'; done.textContent = open ? 'Änderungen speichern' : 'Frage ist in Ordnung'; });
+  return h('article', { className: 'card' },
+    q.reports.map((r) => h('p', { className: 'notice' }, r)),
+    h('div', { className: 'row' }, h('span', { className: 'tag' }, `Von ${q.author}`), user.role === 'admin' && edit.toggle),
+    edit.body,
+    form(null, async (v, act) => {
+      const changed = act === 'ok' && edit.read();
+      if (changed) await rpc('edit_question', { p_id: q.id, p_question: changed });
+      else await rpc('resolve_reports', { p_id: q.id, p_retire: act === 'retire' });
+      toast(changed ? 'Frage ist geändert.' : act === 'retire' ? 'Frage ist aus dem Spiel.' : 'Meldung ist erledigt.');
+      await refresh();
+    }, 'error', h('p', { className: 'row' }, done, h('button', { className: 'danger', value: 'retire' }, 'Aus dem Spiel nehmen'))));
+}
 async function reviewView() {
   const { pending, reported } = await rpc('get_review');
   const refresh = async () => { await refreshUser(); await render(); };
   return [
     h('h1', null, 'Fragen prüfen'),
-    reported.length > 0 && [h('h2', null, 'Gemeldete Fragen'), reported.map((q) => h('article', { className: 'card' }, h('h3', null, q.text), optionList(q), verses(q),
-      q.reports.map((r) => h('p', { className: 'notice' }, r)),
-      h('div', { className: 'row' }, h('button', { className: 'plain', onclick: action(async () => { await rpc('resolve_reports', { p_id: q.id, p_retire: false }); await refresh(); }) }, 'Frage ist in Ordnung'),
-        h('button', { className: 'danger', onclick: action(async () => { await rpc('resolve_reports', { p_id: q.id, p_retire: true }); await refresh(); }) }, 'Aus dem Spiel nehmen'))))],
+    reported.length > 0 && [h('h2', null, 'Gemeldete Fragen'), reported.map((q) => reportedCard(q, refresh))],
     h('h2', null, pending.length ? `${plural(pending.length, 'neuer Vorschlag', 'neue Vorschläge')}` : 'Alles geprüft'),
     pending.map((q) => {
       const own = q.authorId === user.id;
       if (own && user.role !== 'admin') return h('article', { className: 'card' }, h('h3', null, q.text), h('p', { className: 'muted' }, 'Deine eigene Frage prüft jemand anderes.'));
-      const body = h('div');
-      let fields = null;
-      const draw = () => body.replaceChildren(...(fields ? [fields.el] : [h('h3', null, q.text), optionList(q), verses(q), topicTags(q) || '', ...(q.explanation ? [h('p', null, q.explanation)] : [])]));
-      draw();
+      const edit = editable(q);
       return h('article', { className: 'card' },
-        h('div', { className: 'row' }, h('span', { className: 'tag' }, `Von ${q.author}`), h('button', { className: 'link', onclick: (e) => { fields = fields ? null : questionFields(q); e.target.textContent = fields ? 'Änderungen verwerfen' : 'Bearbeiten'; draw(); } }, 'Bearbeiten')),
-        body,
+        h('div', { className: 'row' }, h('span', { className: 'tag' }, `Von ${q.author}`), edit.toggle),
+        edit.body,
         q.similar.length > 0 && h('div', { className: 'notice small' }, 'Schon im Spiel zum selben Kapitel:', q.similar.map((s) => h('div', null, `„${s}“`))),
-        form(null, async (v, act) => { await rpc('review_question', { p_id: q.id, p_action: act, p_note: v.note, p_question: fields?.read() ?? null }); toast(act === 'approve' ? 'Frage ist im Spiel.' : 'Frage zurückgegeben.'); await refresh(); },
+        form(null, async (v, act) => { await rpc('review_question', { p_id: q.id, p_action: act, p_note: v.note, p_question: edit.read() }); toast(act === 'approve' ? 'Frage ist im Spiel.' : 'Frage zurückgegeben.'); await refresh(); },
           h('label', null, 'Hinweis (nötig, wenn du zurückgibst)', h('input', { name: 'note', maxLength: 500 })), 'error',
           h('p', { className: 'row' }, h('button', { className: 'go', value: 'approve' }, 'Freigeben'), h('button', { className: 'plain', value: 'reject' }, 'Zurückgeben'))));
     }),
@@ -879,6 +902,8 @@ addEventListener('hashchange', () => {
   render({ moved: true });
 });
 // Langes Drücken auf Knöpfe und Menüpunkte soll weder ein Menü öffnen noch etwas verschieben.
+// Smartphones bleiben im Hochformat. Das kann nur die installierte App unter Android; sonst bittet #hochkant ums Drehen.
+if (Math.min(screen.width, screen.height) < 600) screen.orientation?.lock?.('portrait')?.catch(() => {});
 addEventListener('touchstart', () => {}, { passive: true }); // Safari zeigt :active nur damit
 for (const type of ['contextmenu', 'dragstart']) addEventListener(type, (e) => { if (e.target.closest?.('button, summary, a[href^="#"], label')) e.preventDefault(); });
 
