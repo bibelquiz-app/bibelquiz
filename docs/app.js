@@ -3,6 +3,7 @@ import { books, categories, passage, topics } from './bibel.js';
 import { canInstall, installCard, installed, installSteps, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
 import { wrongAnswers } from './vorschlaege.js';
+import { canRead, read, reads, setReading, stopReading } from './vorlesen.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
 
 const { rpc } = backend;
@@ -245,7 +246,7 @@ async function loadDuels() {
 }
 async function homeView() {
   if (pendingInvite()) { location.replace(`#/einladung/${pendingInvite()}`); return null; }
-  const [{ asked, myTurn }] = await Promise.all([loadDuels(), fresh]);
+  const [{ asked, myTurn, arena }] = await Promise.all([loadDuels(), fresh]);
   poll(20000);
   const open = user.goal - user.today;
   return [
@@ -261,6 +262,7 @@ async function homeView() {
         h('div', { className: 'row' }, h('b', null, open > 0 ? 'Tagesziel' : 'Tagesziel geschafft!'), open > 0 && h('span', { className: 'muted' }, `${user.today} von ${user.goal}`)),
         h('progress', { max: user.goal, value: Math.min(user.today, user.goal), 'aria-label': 'Tagesziel' }),
         user.streak > 0 && h('p', { className: 'small muted' }, `Serie: ${plural(user.streak, 'Tag', 'Tage')}`))),
+    arena.friends < 3 && inviteCard(),
     readingCard(),
     !user.hasApp && installCard(),
   ];
@@ -324,6 +326,7 @@ async function playView(id) {
   const answer = async (optionId) => {
     if (sent) return;
     sent = true;
+    stopReading();
     clearInterval(tick);
     run.pause();
     [...buttons, skip].forEach((b) => { if (b) b.disabled = true; });
@@ -340,6 +343,7 @@ async function playView(id) {
     const late = !r.skipped && (optionId == null || r.late);
     if (skip) skip.remove();
     level.replaceChildren(strength(r.difficulty)); // nach der Antwort neu berechnet
+    if (reads() && active) read([[`${r.skipped ? '' : late ? 'Die Zeit ist um. ' : r.correct ? 'Richtig!' : 'Leider falsch. '}${r.correct ? '' : `Richtig ist: ${q.options.find((o) => o.id === r.correctOptionId).text}`}`]]);
     steps[q.nr - 1].className = r.correct ? 'right' : late || r.skipped ? 'none' : 'wrong';
     const next = h('button', { className: 'wide', onclick: render }, q.nr < q.of ? 'Nächste Frage' : 'Zum Ergebnis');
     after.replaceChildren(h('section', { className: 'card solution' },
@@ -368,7 +372,15 @@ async function playView(id) {
   };
   const tick = setInterval(draw, 200);
   if (q.msLeft > 0) draw();
-  cleanup.push(() => clearInterval(tick));
+  let active = true; // solange diese Frage zu sehen ist
+  cleanup.push(() => { active = false; clearInterval(tick); stopReading(); });
+
+  const title = h('h1', null, q.text);
+  const readAll = () => { if (!read([[q.text, title], ...q.options.map((o, i) => [o.text, buttons[i]])])) { setReading(false); showReading(); toast('Auf diesem Gerät fehlt eine deutsche Stimme zum Vorlesen.'); } };
+  const reader = canRead && h('button', { className: 'reader', onclick: () => { setReading(!reads()); showReading(); if (!reads()) stopReading(); else if (!sent) readAll(); } }, icon('sound'), 'Vorlesen');
+  const showReading = () => reader.setAttribute('aria-pressed', String(reads()));
+  if (reader) showReading();
+  if (reads()) setTimeout(() => { if (active && !sent && reads()) readAll(); }, 300);
 
   const leave = async () => {
     const duel = q.kind === 'duel';
@@ -376,12 +388,12 @@ async function playView(id) {
     go(duel ? `#/spiel/${id}` : '#/');
   };
   return [
-    h('button', { className: 'back', onclick: leave }, icon('close'), q.kind === 'duel' ? 'Runde unterbrechen' : 'Runde beenden'),
+    h('div', { className: 'qtop' }, h('button', { className: 'back', onclick: leave }, icon('close'), q.kind === 'duel' ? 'Runde unterbrechen' : 'Runde beenden'), reader),
     h('div', { cat: q.category },
       h('div', { className: 'question' },
         h('div', { className: 'qhead' }, h('span', null, `Frage ${q.nr} von ${q.of}`), level),
         h('div', { className: 'track', 'aria-hidden': 'true' }, steps),
-        h('h1', null, q.text), worth, timer),
+        title, worth, timer),
       h('div', { className: 'answers' }, buttons, skip)),
     after,
   ];
@@ -535,6 +547,7 @@ async function duelsView() {
         h('button', { className: 'link', onclick: action(async () => { await rpc('cancel_random'); await render(); }) }, 'Abbrechen'))
       : h('p', null, h('button', { className: 'wide go', onclick: action(search) }, 'Zufälligen Gegner suchen')),
     h('a', { className: `card check-link ${arena.friendRequests ? 'turn' : ''}`, href: '#/freunde' }, icon('friends'), h('span', null, h('b', null, 'Freunde'), h('br'), h('span', { className: 'muted' }, arena.friendRequests ? plural(arena.friendRequests, 'neue Anfrage', 'neue Anfragen') : arena.goal ? (arena.goal.done ? 'Wochenziel geschafft!' : `Wochenziel: ${num(arena.goal.sum)} von ${num(arena.goal.target)} Fragen`) : 'Lade jemanden ein')), icon('next')),
+    inviteCard(),
     h('h2', null, 'Rangliste der Woche'),
     h('div', { className: 'chips' }, [['all', 'Alle Spieler'], ['friends', 'Freunde']].map(([value, text]) => h('label', null, h('input', { type: 'radio', name: 'board', checked: value === board, onchange: () => { board = value; draw(); } }), h('span', null, text)))),
     list,
@@ -544,30 +557,30 @@ async function duelsView() {
 }
 
 // ---------- Freunde ----------
+async function shareInvite() {
+  const url = `${backend.BASE}#/einladung/${user.inviteCode}`;
+  if (navigator.share) {
+    try { return await navigator.share({ title: 'Bibelquiz', text: `${user.name} fordert dich zum Bibelquiz heraus!`, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); toast('Link kopiert. Schick ihn deinen Freunden!'); } catch { await ask(`Dein Einladungslink: ${url}`, 'Fertig'); }
+}
+/** Ein Tippen öffnet gleich das Teilen-Menü. */
+const inviteCard = (count) => h('button', { className: 'card invite', onclick: action(shareInvite) }, icon('invite'),
+  h('span', null, h('b', null, 'Freunde einladen'), h('br'), h('span', { className: 'small muted' }, 'Du bekommst 25 Punkte, neue Freunde 10.', count > 0 && ` Bisher: ${count}.`)), icon('next'));
 async function friendsView() {
   const [f, duels] = await Promise.all([rpc('get_friends'), loadDuels(), fresh]);
   poll(20000);
-  const url = `${backend.BASE}#/einladung/${user.inviteCode}`;
-  const share = async () => {
-    if (navigator.share) {
-      try { return await navigator.share({ title: 'Bibelquiz', text: `${user.name} fordert dich zum Bibelquiz heraus!`, url }); } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    try { await navigator.clipboard.writeText(url); toast('Link kopiert.'); } catch { await ask(`Dein Einladungslink: ${url}`, 'Fertig'); }
-  };
   const act = (name, id) => action(async () => { await rpc(name, { p_id: id }); await render(); });
   const balance = (r) => (r.won + r.draw + r.lost ? ` · ${r.won > r.lost ? `du führst ${r.won}:${r.lost}` : r.won < r.lost ? `du liegst ${r.won}:${r.lost} zurück` : `Gleichstand ${r.won}:${r.lost}`}` : '');
   return [
     h('h1', null, 'Freunde'),
     f.incoming.length > 0 && [h('h2', null, 'Anfragen an dich'), f.incoming.map((x) => h('div', { className: 'card row turn' }, h('b', null, x.name),
       h('span', { className: 'row' }, h('button', { className: 'go', onclick: act('accept_friend', x.id) }, 'Annehmen'), h('button', { className: 'plain', onclick: act('remove_friend', x.id) }, 'Ablehnen'))))],
+    inviteCard(f.invited?.count),
     goalCard(duels.arena.goal),
     f.friends.map((x) => h('div', { className: 'card friend' }, h('a', { className: 'friend', href: `#/freund/${x.id}` }, avatar(x.name, true), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'small muted' }, `Stufe ${x.stage}${balance(x.record)}`))),
       duelButton(x.id, duels))),
     !f.friends.length && h('p', { className: 'muted' }, 'Mit Freunden kannst du dich jederzeit duellieren und vergleichen, wer gerade vorn liegt.'),
-    h('h2', null, 'Freunde einladen'),
-    h('div', { className: 'card stack' }, h('p', null, h('b', null, '25 Punkte'), ' für dich und 10 für jeden, der sich über deinen Link neu anmeldet.',
-      f.invited?.count > 0 && h('span', { className: 'muted' }, ` Bisher: ${f.invited.count}.`)),
-      h('button', { className: 'wide', onclick: action(share) }, 'Einladungslink teilen')),
     fold('freunde', 'Per Name hinzufügen', '',
       form(null, async (v) => { await rpc('request_friend', { p_name: v.name }); await render(); toast('Anfrage gesendet.'); },
         h('label', { htmlFor: 'fname' }, 'Spielername'), h('div', { className: 'inline' }, h('input', { id: 'fname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Anfragen')), 'error'),
