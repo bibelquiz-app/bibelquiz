@@ -226,3 +226,15 @@ button.book { position: relative; overflow: hidden; min-height: 46px; padding: 0
 .chapters { grid-column: 1 / -1; padding: .4rem 0 .6rem; } .chapters ol { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(1.9rem, 1fr)); gap: 4px; }
 .chapters li { min-height: 1.9rem; display: grid; place-items: center; border-radius: 7px; background: var(--soft); color: var(--muted); font-size: .8125rem; } .chapters .done { background: var(--cat); color: #fff; font-weight: 600; }
 .notice .row { margin-top: .6rem; }
+
+/* Tagesrunde, Wie weit kommst du?, Bücher meistern */
+button.check-link { width: 100%; justify-content: flex-start; text-align: left; font-weight: 400; line-height: 1.4; background: var(--card); color: var(--ink); border-radius: var(--r-l); } button.check-link svg:last-child { width: 1.3rem; height: 1.3rem; color: var(--muted); }
+.tiles + .check-link { margin: 1.3rem 0 0; } .check-link + .today { margin-top: .85rem; } h1 + button.check-link { margin: 1rem 0 1.4rem; }
+.board .track { display: flex; gap: 4px; max-width: 9rem; margin: .4rem 0 0; } .board .track i { flex: 1; height: 7px; border-radius: 4px; background: #cfdbe0; } .board .track .right { background: var(--right); }
+.mistakes { font-variant-numeric: tabular-nums; } .reached { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .5rem; }
+.medals .level-1 { background: #d39a70; } .medals .level-2 { background: #bfcad0; } .medals .level-3 { background: var(--sun); } .medals b { margin-left: .2rem; }
+.medals button.book { display: grid; align-content: center; justify-items: center; padding: 0; color: var(--ink); line-height: 1.15; } .medals .book small { font-size: .7rem; line-height: 1; letter-spacing: 1px; } .medals button.book[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--petrol); }
+.medals .chapters button { margin-top: .4rem; }
+.legend.medals { gap: .2rem .8rem; } .result .plus + .stack { margin-top: 1.1rem; } .qhead > span { white-space: nowrap; }
+@media (max-width: 370px) { .medals button.book { font-size: .72rem; } .medals .book small { letter-spacing: 0; } }
+.state.counted { height: 1.65rem; border-radius: 8px; } .state.counted i { min-width: 1.75rem; display: grid; place-items: center; font-size: .875rem; font-weight: 600; font-style: normal; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); } .state.counted .safe { color: #fff; }

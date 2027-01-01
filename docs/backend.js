@@ -43,6 +43,8 @@ function check({ data, error }) {
 /** Ruft eine Funktion der Datenbank auf (siehe supabase/datenbank.sql, Abschnitt "Schnittstelle"). */
 export const rpc = async (name, args) => check(await call(name, args));
 
+/** Ist auf diesem Gerät jemand angemeldet? */
+export const signedIn = async () => !!(await auth.getSession()).data.session;
 /** Angemeldeter Spieler oder null. */
 export async function loadUser() {
   const { data } = await auth.getSession();
