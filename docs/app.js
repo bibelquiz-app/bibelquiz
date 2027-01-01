@@ -578,8 +578,8 @@ async function gameView(id) {
 }
 const solutions = (id, answers) => answers.length > 0 && fold(`runde-${id}`, 'Fragen und Lösungen', String(answers.length), answers.map(answerItem));
 /** Liste der Freunde mit Platz; bei gleichem Wert derselbe Platz. Die ersten 10, dazu man selbst. */
-const places = (list, value, text, more) => h('ol', { className: 'card board' }, list.filter((x, i) => i < 10 || x.id === user.id).map((x, i) => h('li', { className: `${x.id === user.id ? 'me' : ''}${i === 10 ? ' apart' : ''}` },
-  h('span', { className: 'place' }, String(1 + list.filter((y) => value(y) > value(x)).length)), h('span', null, x.id === user.id ? 'Du' : x.name, more?.(x)), h('b', null, text(x)))));
+const places = (list, value, text, more) => h('ol', { className: 'card board simple' }, list.filter((x, i) => i < 10 || x.id === user.id).map((x, i) => h('li', { className: `${x.id === user.id ? 'me' : ''}${i === 10 ? ' apart' : ''}` },
+  h('div', null, h('span', { className: 'place' }, String(1 + list.filter((y) => value(y) > value(x)).length)), h('span', null, x.id === user.id ? 'Du' : x.name, more?.(x)), h('b', null, text(x))))));
 function dailyResult(g, answers, d, open) {
   const others = d.list.filter((x) => x.id !== user.id);
   const behind = others.filter((x) => x.correct < g.mine).length;
