@@ -6,6 +6,7 @@ import { badge, loadPush, pushCard, pushSettings, pushState, refreshPush, startP
 import { wrongAnswers } from './vorschlaege.js';
 import { canRead, read, reads, setReading, stopReading } from './vorlesen.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
+import { counting, setCounting, startCounting } from './zaehlen.js';
 
 const { rpc } = backend;
 
@@ -1097,6 +1098,7 @@ async function profileView() {
         try { await rpc('set_visible', { p_on: box.checked }); user.visible = box.checked; } catch (err) { box.checked = !box.checked; toast(err.message); }
         box.disabled = false;
       } }), h('span', null, h('b', null, 'Für alle sichtbar'), h('br'), h('span', { className: 'small muted' }, 'In der Rangliste aller Spieler und als zufälliger Gegner'))),
+      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: counting(), onchange: (e) => setCounting(e.target.checked) }), h('span', null, h('b', null, 'Beim Verbessern helfen'), h('br'), h('span', { className: 'small muted' }, 'Auf diesem Gerät mitzählen, welche Knöpfe benutzt werden, ohne deinen Namen'))),
       h('details', null, h('summary', null, 'E-Mail-Adresse ändern'),
       form(null, async (v) => { await backend.changeEmail(user.email, v); await render(); toast('Bitte bestätige die Änderung über die Links, die wir an beide Adressen geschickt haben.'); },
         h('label', null, 'Neue E-Mail-Adresse', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
@@ -1228,6 +1230,7 @@ try {
   render();
   startPush((link) => { if (user) go(link); });
   if (user) refreshPush();
+  startCounting(() => user);
 } catch (e) {
   app.replaceChildren(h('p', { className: 'error' }, e.message), h('button', { onclick: () => location.reload() }, 'Neu laden'));
 }

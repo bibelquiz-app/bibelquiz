@@ -1,5 +1,5 @@
 {
-  "name": "Bibelquiz", "short_name": "Bibelquiz", "lang": "de", "id": "./", "start_url": "./", "display": "standalone",
+  "name": "Bibelquiz", "short_name": "Bibelquiz", "lang": "de", "id": "./", "start_url": "./", "display": "standalone", "orientation": "portrait",
   "background_color": "#edf3f5", "theme_color": "#edf3f5",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
