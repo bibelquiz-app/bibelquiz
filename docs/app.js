@@ -268,9 +268,15 @@ async function homeView() {
   ];
 }
 /** Diese Stufe, der Weg zur nächsten und was noch fehlt; führt zum Profil. */
-const levelBar = () => h('a', { className: 'level', href: '#/profil' }, h('b', { 'aria-hidden': 'true' }, String(user.stage)),
-  h('progress', { max: user.stageTo - user.stageFrom, value: user.points - user.stageFrom, 'aria-label': 'Fortschritt bis zur nächsten Stufe' }), h('b', { className: 'to', 'aria-hidden': 'true' }, String(user.stage + 1)),
-  h('span', { className: 'line' }, h('span', null, h('strong', null, `Stufe ${user.stage}`), ` · ${plural(user.points, 'Punkt', 'Punkte')}`), h('span', null, `noch ${num(user.stageTo - user.points)} bis Stufe ${user.stage + 1}`)));
+/** Zweimal dieselbe Zahl übereinander: dunkel auf dem leeren, weiß auf dem gefüllten Teil des Balkens. So bleibt sie immer lesbar. */
+const levelBar = () => {
+  const text = `${user.points}/${user.stageTo}`;
+  const fill = h('span', { className: 'fill' }, text);
+  const done = (user.points - user.stageFrom) / (user.stageTo - user.stageFrom);
+  fill.style.clipPath = `inset(0 ${100 - 100 * Math.min(1, done)}% 0 0 round 99px)`;
+  return h('a', { className: 'level', href: '#/profil', 'aria-label': `Stufe ${user.stage}, ${user.points} von ${user.stageTo} Punkten bis Stufe ${user.stage + 1}` },
+    h('b', null, String(user.stage)), h('span', { className: 'meter' }, h('span', null, text), fill), h('b', { className: 'to' }, String(user.stage + 1)));
+};
 
 const entry = (symbol, title, text, onclick) => h('button', { className: 'card check-link', onclick }, icon(symbol), h('span', null, h('b', null, title), h('br'), h('span', { className: 'muted' }, text)), icon('next'));
 const themeName = (t) => (t ? books[t - 1]?.name.replace(' ', '\u00a0') ?? catName(t) : '');
