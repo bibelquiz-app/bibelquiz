@@ -238,3 +238,9 @@ button.check-link { width: 100%; justify-content: flex-start; text-align: left; 
 .legend.medals { gap: .2rem .8rem; } .result .plus + .stack { margin-top: 1.1rem; } .qhead > span { white-space: nowrap; }
 @media (max-width: 370px) { .medals button.book { font-size: .72rem; } .medals .book small { letter-spacing: 0; } }
 .state.counted { height: 1.65rem; border-radius: 8px; } .state.counted i { min-width: 1.75rem; display: grid; place-items: center; font-size: .875rem; font-weight: 600; font-style: normal; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); } .state.counted .safe { color: #fff; }
+/* Eigener Platz unter den ersten 10 */
+.board .apart { margin-top: 1.1rem; position: relative; } .board .apart::before { content: '···'; position: absolute; top: -1.25rem; left: .8rem; color: var(--muted); font-weight: 600; }
+/* Ähnliche Fragen beim Einreichen */
+.alike { overflow-wrap: anywhere; } ul.alike, .alike ul { margin: .4rem 0 0; padding-left: 1.1rem; } .alike li + li { margin-top: .4rem; } .hint ul { margin-bottom: .6rem; }
+/* Mitteilungen */
+.bell { display: grid; grid-template-columns: auto 1fr; gap: .8rem 1rem; align-items: center; } .bell > svg { width: 2.9rem; height: 2.9rem; padding: .6rem; border-radius: 50%; background: var(--sun); color: var(--sun-ink); } .bell p { margin: .1rem 0 0; } .bell .row { grid-column: 1 / -1; justify-content: flex-start; } .fold .check + .check { margin-top: 1rem; } .fold .check + .row { margin-top: 1.2rem; }

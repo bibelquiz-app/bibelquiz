@@ -3,7 +3,7 @@ import { action, h, icon, toast } from './lib.js';
 
 const ua = navigator.userAgent;
 // iPads geben sich als Mac aus, haben aber einen Touchscreen.
-const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+export const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const mobile = apple || /Android/.test(ua);
 export const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const canInstall = () => mobile && !installed() && !done;

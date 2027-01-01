@@ -2,6 +2,7 @@ import * as backend from './backend.js';
 import { books, categories, passage, topics } from './bibel.js';
 import { canInstall, installCard, installed, installSteps, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
+import { badge, loadPush, pushCard, pushSettings, pushState, refreshPush, startPush, turnOff } from './mitteilungen.js';
 import { wrongAnswers } from './vorschlaege.js';
 import { canRead, read, reads, setReading, stopReading } from './vorlesen.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
@@ -149,14 +150,16 @@ function questionFields(q, place) {
   if (at) {
     book.value = at.book; fillChapters(); chapter.value = at.chapter; fillVerses(); from.value = at.verseFrom; fillTo(); to.value = at.verseTo; load();
   }
+  const slot = h('div'); // Platz für ähnliche Fragen beim Einreichen
   return {
+    slot,
     el: h('div', null,
       h('label', null, 'Frage', text),
       h('fieldset', null, h('legend', null, 'Vier Antworten – markiere die richtige'),
         options.map((o) => h('div', { className: 'option' }, o.radio, o.input)),
         h('div', { className: 'suggest' }, suggest, hint)),
       h('fieldset', null, h('legend', null, 'Bibelstelle, die die Antwort belegt'),
-        h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', chapter), h('label', null, 'Von Vers', from), h('label', null, 'Bis Vers', to)), preview),
+        h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', chapter), h('label', null, 'Von Vers', from), h('label', null, 'Bis Vers', to)), preview, slot),
       h('fieldset', null, h('legend', null, 'Passende Themen (freiwillig)'), h('p', { className: 'small muted' }, 'Du kannst mehrere antippen.'), h('div', { className: 'chips' }, themes)),
       h('fieldset', null, h('label', null, 'Erklärung (freiwillig)', explanation))),
     read: () => ({
@@ -318,7 +321,7 @@ const soloView = () => {
       h('fieldset', null, h('legend', null, 'Schwierigkeit'), chips('level', [['', 'Alle'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer']]),
         h('details', { className: 'hint' }, h('summary', null, 'Wie ergibt sich die Schwierigkeit?'),
           h('p', null, 'Aus den Antworten aller Spieler: Je mehr eine Frage falsch beantworten, desto schwerer wird sie eingestuft.'),
-          h('p', null, 'Am Anfang ist die Stufe geschätzt. Nach je 5 Antworten wird sie neu berechnet. Von jedem Spieler zählt nur die erste Antwort.'),
+          h('p', null, 'Am Anfang ist die Stufe geschätzt. Nach je 3 Antworten wird sie neu berechnet. Von jedem Spieler zählt nur die erste Antwort.'),
           h('p', null, 'Schwerere Fragen bringen mehr Punkte. „Leicht“ enthält auch sehr leichte Fragen, „Schwer“ auch sehr schwere.'))),
       choice, 'error', h('p', null, h('button', { className: 'wide go' }, 'Los geht’s'))),
     h('div', { className: 'card stack' }, h('h2', null, 'Clever üben'),
@@ -539,8 +542,8 @@ async function gameView(id) {
   ], { back });
 }
 const solutions = (id, answers) => answers.length > 0 && fold(`runde-${id}`, 'Fragen und Lösungen', String(answers.length), answers.map(answerItem));
-/** Liste der Freunde mit Platz; bei gleichem Wert derselbe Platz. */
-const places = (list, value, text, more) => h('ol', { className: 'card board' }, list.map((x) => h('li', { className: x.id === user.id ? 'me' : '' },
+/** Liste der Freunde mit Platz; bei gleichem Wert derselbe Platz. Die ersten 10, dazu man selbst. */
+const places = (list, value, text, more) => h('ol', { className: 'card board' }, list.filter((x, i) => i < 10 || x.id === user.id).map((x, i) => h('li', { className: `${x.id === user.id ? 'me' : ''}${i === 10 ? ' apart' : ''}` },
   h('span', { className: 'place' }, String(1 + list.filter((y) => value(y) > value(x)).length)), h('span', null, x.id === user.id ? 'Du' : x.name, more?.(x)), h('b', null, text(x)))));
 function dailyResult(g, answers, d, open) {
   const others = d.list.filter((x) => x.id !== user.id);
@@ -692,11 +695,11 @@ async function duelsView() {
   const { arena } = duels;
   const search = async () => { const id = await rpc('start_random'); if (id) { toast('Gegner gefunden!'); go(`#/spiel/${id}`); } else await render(); };
   const list = h('ol', { className: 'card board' });
-  const draw = () => list.replaceChildren(...ranking[board].map((x) => h('li', { className: x.id === user.id ? 'me' : '' }, h('span', { className: 'place' }, String(x.place)), h('span', null, x.name), h('b', null, num(x.points)))));
+  const draw = () => list.replaceChildren(...ranking[board].map((x, i) => h('li', { className: `${x.id === user.id ? 'me' : ''}${i === 10 ? ' apart' : ''}` }, h('span', { className: 'place' }, String(x.place)), h('span', null, x.name), h('b', null, num(x.points)))));
   draw();
   return [
     h('h1', null, 'Duelle'),
-    duels.asked, duels.running,
+    duels.asked, duels.running, pushCard(render),
     arena.search
       ? h('div', { className: 'card friend' }, h('span', null, h('b', null, 'Gegner gesucht'), h('br'), h('span', { className: 'muted' }, arena.search === 'asked' ? 'Jemand ist gefragt. Nach dem Annehmen geht es los.' : 'Gerade ist niemand frei. Wir suchen weiter.')),
         h('button', { className: 'link', onclick: action(async () => { await rpc('cancel_random'); await render(); }) }, 'Abbrechen'))
@@ -826,13 +829,47 @@ async function questionsView() {
     }),
   ];
 }
+/** Zeigt beim Schreiben, welche Fragen es schon gibt. check() prüft noch einmal und liefert die, die vermutlich dieselben sind. */
+function similarQuestions(fields, skip) {
+  const ref = (s) => passage(s).reference;
+  const item = (s) => h('li', null, s.text ? `„${s.text}“` : 'Eine ähnliche Frage eines anderen Spielers', h('span', { className: 'small muted' }, ` ${ref(s).replaceAll(' ', '\u00a0')}${s.pending ? ' · wird gerade geprüft' : ''}`));
+  let nr = 0, last = '', found = [];
+  const load = async () => {
+    const q = fields.read();
+    if (!q.book && q.text.trim().length < 10) { fields.slot.replaceChildren(); last = ''; found = []; return []; }
+    const key = JSON.stringify([q.text.trim(), q.book, q.chapter, q.verseFrom, q.verseTo]);
+    if (key === last) return found.filter((s) => s.near);
+    const mine = ++nr;
+    const list = await rpc('similar_questions', { p_text: q.text, p_book: q.book || null, p_chapter: q.chapter || null, p_from: q.verseFrom || null, p_to: q.verseTo || null, p_skip: skip ?? null });
+    if (mine === nr) {
+      last = key; found = list;
+      const near = list.filter((s) => s.near), rest = list.filter((s) => !s.near);
+      const chapter = q.book && `${books[q.book - 1].name} ${q.chapter}`;
+      fields.slot.replaceChildren(...[
+        near.length > 0 && h('div', { className: 'notice alike' }, h('b', null, 'Gibt es deine Frage schon?'), h('ul', null, near.slice(0, 5).map(item))),
+        rest.length > 0 && h('details', { className: 'hint' }, h('summary', null, `${near.length ? 'Weitere' : 'Schon vorhandene'} Fragen zu ${chapter} (${rest.length})`), h('ul', { className: 'alike' }, rest.map(item))),
+        chapter && !list.length && h('p', { className: 'small muted' }, `Zu ${chapter} gibt es noch keine Frage.`)].filter(Boolean));
+    }
+    return list.filter((s) => s.near);
+  };
+  let timer;
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => load().catch(() => {}), 500); };
+  cleanup.push(() => clearTimeout(timer));
+  fields.el.addEventListener('input', later);
+  fields.el.addEventListener('change', later);
+  later();
+  return load;
+}
 async function questionFormView(id, forBook, forChapter) {
   const q = id === 'neu' ? null : (await rpc('my_questions')).find((x) => x.id === Number(id));
   const fields = questionFields(q, forBook && books[forBook - 1]?.verses[forChapter - 1] ? { book: Number(forBook), chapter: Number(forChapter), verseFrom: 1, verseTo: 1 } : null);
+  const check = similarQuestions(fields, q?.id);
   return [
     h('h1', null, q ? 'Frage überarbeiten' : 'Frage vorschlagen'),
     q?.reviewNote && h('p', { className: 'notice' }, q.reviewNote),
     form({ className: 'stack' }, async () => {
+      const near = await check().catch(() => []); // ohne Antwort meldet das Absenden selbst den Fehler
+      if (near.length && !await ask(`Diese Frage gibt es vielleicht schon: ${near[0].text ? `„${near[0].text}“` : 'Ein anderer Spieler hat eine ähnliche eingereicht, sie wird gerade geprüft.'} Möchtest du deine trotzdem einreichen?`, 'Trotzdem einreichen', 'Zurück')) return;
       await (q ? rpc('revise_question', { p_id: q.id, p_question: fields.read() }) : rpc('submit_question', { p_question: fields.read() }));
       toast('Danke! Deine Frage wird jetzt geprüft.');
       go('#/fragen');
@@ -882,7 +919,7 @@ async function reviewView() {
       return h('article', { className: 'card' },
         h('div', { className: 'row' }, h('span', { className: 'tag' }, `Von ${q.author}`), edit.toggle),
         edit.body,
-        q.similar.length > 0 && h('div', { className: 'notice small' }, 'Schon im Spiel zum selben Kapitel:', q.similar.map((s) => h('div', null, `„${s}“`))),
+        q.similar.length > 0 && h('div', { className: 'notice small' }, 'Ähnliche Fragen oder zum selben Kapitel:', q.similar.map((s) => h('div', null, `„${s}“`))),
         form(null, async (v, act) => { await rpc('review_question', { p_id: q.id, p_action: act, p_note: v.note, p_question: edit.read() }); toast(act === 'approve' ? 'Frage ist im Spiel.' : 'Frage zurückgegeben.'); await refresh(); },
           h('label', null, 'Hinweis (nötig, wenn du zurückgibst)', h('input', { name: 'note', maxLength: 500 })), 'error',
           h('p', { className: 'row' }, h('button', { className: 'go', value: 'approve' }, 'Freigeben'), h('button', { className: 'plain', value: 'reject' }, 'Zurückgeben'))));
@@ -982,7 +1019,7 @@ async function statsView() {
   ];
 }
 async function profileView() {
-  const [b, team, left] = await Promise.all([rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, rpc('reset_left'), fresh]);
+  const [b, team, left, push] = await Promise.all([rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, rpc('reset_left'), loadPush(), fresh]);
   return [
     h('h1', null, user.name),
     left > 0 && resetNotice(left, () => render(), h('button', { className: 'danger', onclick: action(async () => { user.reading = await rpc('reset_readings'); toast('Zurückgesetzt. 7 Tage lang kannst du es bei der Bibellese wiederherstellen.'); await render(); }) }, 'Jetzt zurücksetzen')),
@@ -1006,6 +1043,7 @@ async function profileView() {
         t.role === 'reviewer' && h('button', { className: 'link', onclick: action(async () => { await rpc('set_reviewer', { p_name: t.name, p_reviewer: false }); await render(); }) }, 'Entfernen'))),
       form(null, async (v) => { await rpc('set_reviewer', { p_name: v.name, p_reviewer: true }); await render(); }, h('label', { htmlFor: 'rname' }, 'Spielername hinzufügen'), h('div', { className: 'inline' }, h('input', { id: 'rname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Hinzufügen')), 'error')),
     canInstall() && h('p', null, h('a', { className: 'btn wide plain', href: '#/installieren' }, 'Als App aufs Gerät holen')),
+    fold('mitteilungen', 'Mitteilungen', pushState(), pushSettings(push, user.role, render)),
     fold('konto', 'Konto', '', h('p', null, user.email),
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: user.visible, onchange: async (e) => {
         const box = e.target;
@@ -1018,10 +1056,10 @@ async function profileView() {
         h('label', null, 'Neue E-Mail-Adresse', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
         h('label', null, 'Passwort zur Bestätigung', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), 'error', h('p', null, h('button', null, 'Speichern')))),
     h('details', null, h('summary', null, 'Konto löschen'),
-      form(null, async (v) => { await backend.deleteAccount(user.email, v); user = null; toast('Dein Konto wurde gelöscht.'); go('#/'); },
+      form(null, async (v) => { await backend.deleteAccount(user.email, v); await turnOff(); user = null; toast('Dein Konto wurde gelöscht.'); go('#/'); },
         h('p', null, 'Dein Name, deine E-Mail-Adresse, dein Zugang und deine Freundesliste werden gelöscht, laufende Duelle enden. Freigegebene Fragen bleiben ohne deinen Namen im Spiel.'),
         h('label', null, 'Passwort zur Bestätigung', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })), 'error', h('p', null, h('button', { className: 'danger' }, 'Endgültig löschen'))))),
-    h('p', null, h('button', { className: 'plain wide', onclick: action(async () => { await backend.logout(); user = null; go('#/'); }) }, 'Abmelden')),
+    h('p', null, h('button', { className: 'plain wide', onclick: action(async () => { await turnOff(); await backend.logout(); user = null; go('#/'); }) }, 'Abmelden')),
   ];
 }
 
@@ -1047,6 +1085,7 @@ function drawNav(active) {
   if (active >= 0) nav.style.setProperty('--at', active);
   pill.classList.toggle('off', active < 0);
   const counts = [(user?.myTurns ?? 0) + (user?.requests ?? 0), 0, user?.role !== 'user' && user?.toReview];
+  if (user) badge(counts.reduce((n, c) => n + (c || 0), 0));
   tabs.forEach(({ link, count }, i) => {
     if (i === active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     count.hidden = !(counts[i] > 0);
@@ -1088,7 +1127,7 @@ async function render(options) {
     content = PUBLIC[hash] ? [backLink('#/', user ? 'Startseite' : 'Zur Anmeldung'), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](...found[0].slice(1)) : await homeView();
   } catch (e) {
     if (nr !== current) return;
-    if (e.login) { await backend.logout(); user = null; return render(); }
+    if (e.login) { await turnOff(); await backend.logout(); user = null; return render(); }
     if (quiet) { poll(30000); return; }
     content = h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), h('div', { className: 'row' }, h('button', { onclick: render }, 'Erneut versuchen'), h('a', { href: '#/' }, 'Zur Startseite')));
   }
@@ -1141,6 +1180,8 @@ try {
     toast(backend.arrivedWith === 'error' ? 'Dieser Link ist abgelaufen oder wurde schon benutzt.' : user ? 'Deine E-Mail-Adresse ist bestätigt.' : 'Bitte melde dich an.');
   }
   render();
+  startPush((link) => { if (user) go(link); });
+  if (user) refreshPush();
 } catch (e) {
   app.replaceChildren(h('p', { className: 'error' }, e.message), h('button', { onclick: () => location.reload() }, 'Neu laden'));
 }
