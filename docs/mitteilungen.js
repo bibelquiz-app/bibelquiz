@@ -6,7 +6,7 @@ import { action, h, icon, toast } from './lib.js';
 const KINDS = [
   ['duell', 'Duelle und Freunde', 'Wenn du dran bist, ein Duell endet oder dich jemand einlädt'],
   ['fragen', 'Deine Fragen', 'Wenn eine eingereichte Frage geprüft ist'],
-  ['erinnerung', 'Tägliche Erinnerung', 'Höchstens einmal am Tag gegen 17 Uhr, wenn dein Tagesziel noch offen ist'],
+  ['erinnerung', 'Tägliche Erinnerung', 'Höchstens einmal am Tag gegen 17 Uhr, wenn du heute noch nicht gespielt hast'],
   ['pruefen', 'Prüfen', 'Wenn eine neue Frage wartet oder ein Fehler gemeldet wurde'],
 ];
 const able = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
