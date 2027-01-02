@@ -19,7 +19,7 @@
 * { box-sizing: border-box; }
 html { color-scheme: light; }
 /* Nur #rolle scrollt. Menü und Hinweise liegen daneben und können deshalb nicht mitwandern: position: fixed bleibt auf iPhones nach dem Scrollen oder Tippen manchmal hängen. */
-html, body { height: 100%; overflow: hidden; } body { position: relative; height: 100dvh; } @media (display-mode: standalone) { body { height: 100vh; } }
+html, body { height: 100%; overflow: hidden; } body { position: relative; height: min(100%, 100dvh); } /* nie 100vh: in der installierten App zählt das iPhone dabei die Statuszeile mit, und das Menü rutscht unten hinaus */
 #rolle { height: 100%; overflow: hidden auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; scrollbar-gutter: stable both-edges; }
 body::before { content: ''; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); } /* hinter Uhr und Akku */
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1rem/1.55 'Onest', 'Segoe UI', system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
