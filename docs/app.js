@@ -1,5 +1,6 @@
 import * as backend from './backend.js';
 import { books, categories, passage, topics } from './bibel.js';
+import { avatar, faceHead, faceReview, faceView, friendAvatar, loadFace } from './bild.js';
 import { canInstall, installCard, installed, installSteps, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
 import { badge, loadPush, pushCard, pushSettings, pushState, refreshPush, startPush, turnOff } from './mitteilungen.js';
@@ -28,12 +29,12 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 let remembered = false;
 async function refreshUser() {
   user = await backend.loadUser();
+  await loadFace(user);
   if (user && !user.hasApp && !remembered && installed()) { remembered = true; backend.rememberApp().catch(() => { remembered = false; }); }
 }
 let fresh = null; // laufendes Nachladen des Spielers beim Seitenwechsel, gleichzeitig mit den Daten der Ansicht
 
 // ---------- Bausteine ----------
-const avatar = (name, other) => h('span', { className: `avatar ${other ? 'other' : ''}`, 'aria-hidden': 'true' }, [...name][0].toUpperCase());
 const brand = (title, text) => h('header', { className: 'brand' }, h('img', { src: 'icon.svg', alt: '' }), h('h1', null, title), text && h('p', null, text));
 function verses(place) {
   const p = passage(place);
@@ -241,7 +242,7 @@ async function loadDuels() {
   user.requests = arena.incoming.length + arena.friendRequests;
   if (arena.goal?.fresh) toast(`Wochenziel mit deinen Freunden geschafft! +${arena.goal.points} Punkte`);
   const status = (g) => (g.done ? { won: 'Gewonnen', lost: 'Verloren', draw: 'Unentschieden' }[g.result] : g.myTurn ? 'Du bist dran!' : `${g.opponent.name} ist dran`);
-  const card = (g) => h('a', { className: `card ${g.myTurn ? 'turn' : ''}`, href: `#/spiel/${g.id}` }, avatar(g.opponent.name, true),
+  const card = (g) => h('a', { className: `card ${g.myTurn ? 'turn' : ''}`, href: `#/spiel/${g.id}` }, avatar(g.opponent.name, true, g.opponent.id),
     h('span', null, h('b', null, g.opponent.name), h('br'), h('span', { className: 'muted' }, status(g))), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`), icon('next'));
   const running = games.filter((g) => !g.done).sort((a, b) => b.myTurn - a.myTurn);
   return {
@@ -250,7 +251,7 @@ async function loadDuels() {
     myTurn: running.filter((g) => g.myTurn).map(card),
     running: running.map(card),
     // Anfragen von Spielern, die zufällig mit dir verbunden wurden
-    asked: arena.incoming.map((x) => h('div', { className: 'card turn' }, h('div', { className: 'friend' }, avatar(x.name, true), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'muted' }, `Stufe ${x.stage} · möchte ein Duell`))),
+    asked: arena.incoming.map((x) => h('div', { className: 'card turn' }, h('div', { className: 'friend' }, avatar(x.name, true, x.id), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'muted' }, `Stufe ${x.stage} · möchte ein Duell`))),
       h('div', { className: 'pair' }, h('button', { className: 'go', onclick: action(async () => go(`#/spiel/${await rpc('answer_random', { p_from: x.id, p_accept: true })}`)) }, 'Annehmen'),
         h('button', { className: 'plain', onclick: action(async () => { await rpc('answer_random', { p_from: x.id, p_accept: false }); await render(); }) }, 'Ablehnen')))),
     done: (id) => { const list = games.filter((g) => g.done && (!id || g.opponent.id === id)).slice(0, 20); return list.length > 0 && fold('beendet', 'Beendete Duelle', String(list.length), list.map(card)); },
@@ -579,7 +580,7 @@ async function gameView(id) {
     : g.phase === 'choose' && g.myTurn ? 'Wähle eine Kategorie' : g.myTurn ? 'Du bist dran' : `Warte auf ${g.opponent.name}`;
   return Object.assign([
     h('div', { className: 'card big' },
-      h('div', { className: 'versus' }, h('div', null, avatar(user.name), h('b', null, user.name)), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`), h('div', null, avatar(g.opponent.name, true), h('b', null, g.opponent.name))),
+      h('div', { className: 'versus' }, h('div', null, avatar(user.name, false, user.id), h('b', null, user.name)), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`), h('div', null, avatar(g.opponent.name, true, g.opponent.id), h('b', null, g.opponent.name))),
       h('h1', { className: 'headline' }, headline),
       g.points > 0 && h('p', { className: 'plus' }, `+${plural(g.points, 'Punkt', 'Punkte')} durch richtige Antworten`),
       g.done && g.forfeited && h('p', { className: 'muted' }, 'Das Duell wurde aufgegeben oder nach 7 Tagen ohne Zug beendet.'),
@@ -758,10 +759,12 @@ async function duelsView() {
   };
   const line = (x) => {
     const mine = x.id === user.id, game = duels.with(x.id);
-    const inner = [h('span', { className: 'place' }, String(x.place)), h('span', null, x.name, x.asked && h('span', { className: 'small muted' }, ' · herausgefordert')), h('b', null, num(x.points)), mine ? h('i') : icon('next')];
+    const inner = [h('span', { className: 'place' }, String(x.place)), avatar(x.name, !mine, x.id), h('span', null, x.name, x.asked && h('span', { className: 'small muted' }, ' · herausgefordert')), h('b', null, num(x.points)), mine ? h('i') : icon('next')];
     return mine ? h('div', null, inner) : game || x.friend ? h('a', { href: game ? `#/spiel/${game.id}` : `#/freund/${x.id}` }, inner) : h('button', { onclick: action(() => meet(x)) }, inner);
   };
-  const draw = () => list.replaceChildren(...ranking[board].map((x, i) => h('li', { className: `${x.id === user.id ? 'me' : ''}${i === 10 ? ' apart' : ''}` }, line(x))));
+  const since = h('p', { className: 'small muted since', 'aria-live': 'polite' });
+  const boards = [['total', 'Insgesamt', 'Alle Punkte seit der Anmeldung'], ['all', 'Woche', 'Punkte seit Montag'], ['friends', 'Freunde', 'Du und deine Freunde, Punkte seit Montag']].filter(([value]) => ranking[value]);
+  const draw = () => { since.textContent = boards.find(([value]) => value === board)[2]; list.replaceChildren(...ranking[board].map((x, i) => h('li', { className: `${x.id === user.id ? 'me' : ''}${i === 10 ? ' apart' : ''}` }, line(x)))); };
   draw();
   return [
     h('h1', null, 'Duelle'),
@@ -772,9 +775,9 @@ async function duelsView() {
       : h('p', null, h('button', { className: 'wide go', onclick: action(search) }, 'Zufälligen Gegner suchen')),
     h('a', { className: `card check-link ${arena.friendRequests ? 'turn' : ''}`, href: '#/freunde' }, icon('friends'), h('span', null, h('b', null, 'Freunde'), h('br'), h('span', { className: 'muted' }, arena.friendRequests ? plural(arena.friendRequests, 'neue Anfrage', 'neue Anfragen') : arena.goal ? (arena.goal.done ? 'Wochenziel geschafft!' : `Wochenziel: ${num(arena.goal.sum)} von ${num(arena.goal.target)} Fragen`) : 'Lade jemanden ein')), icon('next')),
     inviteCard(),
-    h('h2', null, 'Rangliste der Woche'),
-    h('div', { className: 'chips' }, [['all', 'Alle Spieler'], ['friends', 'Freunde']].map(([value, text]) => h('label', null, h('input', { type: 'radio', name: 'board', checked: value === board, onchange: () => { board = value; draw(); } }), h('span', null, text)))),
-    list,
+    h('h2', null, 'Rangliste'),
+    h('div', { className: 'chips boards', role: 'group', 'aria-label': 'Rangliste' }, boards.map(([value, text]) => h('label', null, h('input', { type: 'radio', name: 'board', checked: value === board, onchange: () => { board = value; draw(); } }), h('span', null, text)))),
+    since, list,
     !user.visible && h('p', { className: 'small muted' }, 'Andere sehen dich hier nicht. Das kannst du im Profil unter Konto ändern.'),
     duels.done(),
   ];
@@ -802,7 +805,7 @@ async function friendsView() {
       h('span', { className: 'row' }, h('button', { className: 'go', onclick: act('accept_friend', x.id) }, 'Annehmen'), h('button', { className: 'plain', onclick: act('remove_friend', x.id) }, 'Ablehnen'))))],
     inviteCard(f.invited?.count),
     goalCard(duels.arena.goal),
-    f.friends.map((x) => h('div', { className: 'card friend' }, h('a', { className: 'friend', href: `#/freund/${x.id}` }, avatar(x.name, true), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'small muted' }, `Stufe ${x.stage}${balance(x.record)}`))),
+    f.friends.map((x) => h('div', { className: 'card friend' }, h('a', { className: 'friend', href: `#/freund/${x.id}` }, avatar(x.name, true, x.id), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'small muted' }, `Stufe ${x.stage}${balance(x.record)}`))),
       duelButton(x.id, duels))),
     !f.friends.length && h('p', { className: 'muted' }, 'Mit Freunden kannst du dich jederzeit duellieren und vergleichen, wer gerade vorn liegt.'),
     fold('freunde', 'Per Name hinzufügen', '',
@@ -832,7 +835,7 @@ async function friendView(id) {
     ['Höchster Vorsprung', (p) => p.lead], ['Siege hintereinander', (p) => p.row]];
   return [
     h('div', { className: 'card big' },
-      h('div', { className: 'versus' }, h('div', null, avatar(user.name), h('b', null, user.name)), h('span', { className: 'score' }, `${won} : ${lost}`), h('div', null, avatar(x.name, true), h('b', null, x.name))),
+      h('div', { className: 'versus' }, h('div', null, avatar(user.name, false, user.id), h('b', null, user.name)), h('span', { className: 'score' }, `${won} : ${lost}`), h('div', null, friendAvatar(x), h('b', null, x.name))),
       h('p', { className: 'muted center' }, played ? `${plural(played, 'Duell', 'Duelle')} gespielt${draw ? `, ${draw} unentschieden` : ''}` : 'Noch kein Duell beendet'),
       h('p', null, duelButton(x.id, duels, 'wide'))),
     played > 0 && h('div', { className: 'card' }, table('Eure Duelle', fights, x.duels),
@@ -875,7 +878,7 @@ async function questionsView() {
   const names = { pending: 'Wird geprüft', approved: 'Im Spiel', rejected: 'Zurückgegeben', retired: 'Nicht mehr im Spiel' };
   return [
     h('h1', null, 'Deine Fragen'),
-    user.role !== 'user' && h('a', { className: `card check-link ${user.toReview ? 'turn' : ''}`, href: '#/pruefen' }, icon('check'), h('span', null, h('b', null, 'Fragen prüfen'), h('br'), h('span', { className: 'muted' }, user.toReview ? `${plural(user.toReview, 'Frage wartet', 'Fragen warten')} auf dich` : 'Alles geprüft')), icon('next')),
+    user.role !== 'user' && h('a', { className: `card check-link ${user.toReview ? 'turn' : ''}`, href: '#/pruefen' }, icon('check'), h('span', null, h('b', null, 'Fragen prüfen'), h('br'), h('span', { className: 'muted' }, user.toReview ? `${plural(user.toReview, 'Eintrag wartet', 'Einträge warten')} auf dich` : 'Alles geprüft')), icon('next')),
     h('p', null, h('a', { className: 'btn wide go', href: '#/frage/neu' }, 'Frage vorschlagen')),
     user.authorToday > 0 && h('p', { className: 'notice' }, 'Deine Fragen haben dir heute ', h('b', null, plural(user.authorToday, 'Punkt', 'Punkte')), ' gebracht.'),
     fold('regeln', 'So gibt es Punkte', '',
@@ -972,12 +975,12 @@ function reportedCard(q, refresh) {
     }, 'error', h('p', { className: 'row' }, done, h('button', { className: 'danger', value: 'retire' }, 'Aus dem Spiel nehmen'))));
 }
 async function reviewView() {
-  const { pending, reported } = await rpc('get_review');
   const refresh = async () => { await refreshUser(); await render(); };
+  const [{ pending, reported }, faces] = await Promise.all([rpc('get_review'), user.role === 'admin' ? faceReview(refresh, fold) : null]);
   return [
-    h('h1', null, 'Fragen prüfen'),
+    h('h1', null, 'Fragen prüfen'), faces?.[0],
     reported.length > 0 && [h('h2', null, 'Gemeldete Fragen'), reported.map((q) => reportedCard(q, refresh))],
-    h('h2', null, pending.length ? `${plural(pending.length, 'neuer Vorschlag', 'neue Vorschläge')}` : 'Alles geprüft'),
+    h('h2', null, pending.length ? `${plural(pending.length, 'neuer Vorschlag', 'neue Vorschläge')}` : faces?.[0] ? 'Keine neuen Fragen' : 'Alles geprüft'),
     pending.map((q) => {
       const own = q.authorId === user.id;
       if (own && user.role !== 'admin') return h('article', { className: 'card' }, h('h3', null, q.text), h('p', { className: 'muted' }, 'Deine eigene Frage prüft jemand anderes.'));
@@ -990,6 +993,7 @@ async function reviewView() {
           h('label', null, 'Hinweis (nötig, wenn du zurückgibst)', h('input', { name: 'note', maxLength: 500 })), 'error',
           h('p', { className: 'row' }, h('button', { className: 'go', value: 'approve' }, 'Freigeben'), h('button', { className: 'plain', value: 'reject' }, 'Zurückgeben'))));
     }),
+    faces?.[1],
   ];
 }
 
@@ -1087,7 +1091,7 @@ async function statsView() {
 async function profileView() {
   const [b, team, left, push] = await Promise.all([rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, rpc('reset_left'), loadPush(), fresh]);
   return [
-    h('h1', null, user.name),
+    faceHead(user),
     left > 0 && resetNotice(left, () => render(), h('button', { className: 'danger', onclick: action(async () => { user.reading = await rpc('reset_readings'); toast('Zurückgesetzt. 7 Tage lang kannst du es bei der Bibellese wiederherstellen.'); await render(); }) }, 'Jetzt zurücksetzen')),
     h('div', { className: 'card today' }, h('span', { className: 'stage' }, h('b', null, String(user.stage)), 'Stufe'),
       h('div', null, h('div', { className: 'row' }, h('b', null, `${num(user.points)} Punkte`)),
@@ -1138,6 +1142,7 @@ const ROUTES = [
   [/^#\/solo$/, soloView, 1, HOME], [/^#\/spielen\/(\d+)$/, playView, 1], [/^#\/spiel\/(\d+)$/, gameView, 1, HOME], [/^#\/rueckblick$/, reviewAnswersView, -1, ['#/profil', 'Profil']], [/^#\/lesen$/, readingView, 1, HOME],
   [/^#\/willkommen$/, welcomeView, -1], [/^#\/duelle$/, duelsView, 0], [/^#\/freunde$/, friendsView, 0, ['#/duelle', 'Duelle']], [/^#\/freund\/([\w-]+)$/, friendView, 0, ['#/freunde', 'Freunde']], [/^#\/fragen$/, questionsView, 2],
   [/^#\/frage\/(neu|\d+)$/, questionFormView, 2, ['#/fragen', 'Deine Fragen']], [/^#\/frage\/(neu)\/(\d+)\/(\d+)$/, questionFormView, 2, ['#/lesen', 'Bibellese']],
+  [/^#\/profilbild$/, () => faceView(user, render), -1, ['#/profil', 'Profil']],
   [/^#\/pruefen$/, reviewView, 2, ['#/fragen', 'Deine Fragen']], [/^#\/profil$/, profileView, -1, HOME], [/^#\/meistern$/, masteryView, -1, ['#/profil', 'Profil']], [/^#\/statistik$/, statsView, -1, ['#/profil', 'Profil']],
 ];
 // Die Leiste bleibt immer stehen; nur die Markierung gleitet zum gewählten Punkt.
@@ -1208,7 +1213,7 @@ async function render(options) {
   if (!hash.startsWith('#/spielen')) drawNav(active);
   const back = content.back ?? found?.[3];
   if (back && user) content = [backLink(...back), content];
-  if (user && TABS.includes(hash) && hash !== '#/profil') content = [h('a', { className: 'avatar to-profile', href: '#/profil', 'aria-label': 'Dein Profil' }, [...user.name][0].toUpperCase()), content];
+  if (user && TABS.includes(hash) && hash !== '#/profil') content = [avatar(user.name, false, user.id, 'a', { href: '#/profil', 'aria-label': 'Dein Profil' }), content];
   const page = h('div', null, content, !/^#\/spielen/.test(hash) && footer());
   // Hat sich nichts geändert oder tippt gerade jemand, bleibt die Seite stehen (kein Ruckeln beim Scrollen).
   if (!quiet || (page.innerHTML !== app.innerHTML && !busy())) app.replaceChildren(...page.childNodes);
