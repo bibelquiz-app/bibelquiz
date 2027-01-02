@@ -52,8 +52,8 @@ a.card { display: flex; align-items: center; gap: .9rem; color: inherit; text-de
 /* Startseite */
 .greet p { color: var(--muted); }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; margin-top: 1.3rem; }
-.tile { border-radius: var(--r-l); padding: 1.25rem; min-height: 9.5rem; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; font: 700 1.45rem/1.12 var(--display); letter-spacing: -.008em; color: #fff; background: var(--petrol); transition: transform .15s; } .tile.sun { background: var(--sun); color: var(--sun-ink); }
-.tile svg { margin-left: -.35rem; width: 2.6rem; height: 2.6rem; }
+.tile { border-radius: 24px; padding: .8rem .7rem; min-height: 4.6rem; display: flex; align-items: center; justify-content: center; gap: .6rem; text-decoration: none; font: 700 1.15rem/1.15 var(--display); letter-spacing: -.008em; color: #fff; background: var(--petrol); transition: transform .15s; } .tile.sun { background: var(--sun); color: var(--sun-ink); }
+.tile svg { flex: none; width: 1.6rem; height: 1.6rem; }
 
 /* Formulare */
 label { display: block; font-weight: 500; } label + label { margin-top: 1rem; }
@@ -116,7 +116,7 @@ nav a { position: relative; flex: 1; min-width: 0; min-height: 56px; border-radi
 nav .n { position: absolute; top: .25rem; left: calc(50% + .5rem); background: var(--sun); color: var(--sun-ink); border-radius: 10px; min-width: 1.25rem; padding: 0 .3rem; text-align: center; font-size: .75rem; font-weight: 700; line-height: 1.25rem; }
 #toast { position: absolute; z-index: 2; left: 50%; bottom: 6.4rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: .8rem 1.3rem; border-radius: 20px; width: max-content; max-width: calc(100vw - 2rem); box-shadow: 0 8px 30px #10303a40; } #toast:empty { display: none; }
 @media (min-width: 700px) { main { padding-top: 3.5rem; } }
-@media (max-width: 350px) { .mark { width: 1.45rem; height: 1.45rem; } .tile { font-size: 1.2rem; padding: 1rem; } .card { padding: 1.1rem; } }
+@media (max-width: 350px) { .mark { width: 1.45rem; height: 1.45rem; } .tile { font-size: 1.05rem; gap: .5rem; padding: .7rem .5rem; } .tile svg { width: 1.4rem; height: 1.4rem; } .card { padding: 1.1rem; } }
 @media (prefers-reduced-motion: no-preference) { button.answer { transition: background .2s, transform .1s; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 main > p:has(> .wide) { margin: 1rem 0; } .card form { margin-top: 1rem; } .big form { margin-top: 0; }
