@@ -232,6 +232,21 @@ const resetView = () => [
   h('p', null, h('button', { className: 'wide' }, 'Speichern'))))];
 
 // ---------- Spielen ----------
+/** Laufende Duelle als Kacheln. Wer dran ist, steht vorn; sind es viele, bleiben die wartenden ab der siebten Kachel eingeklappt. */
+let allMatches = false;
+function matches(running, tile) {
+  if (!running.length) return null;
+  const shown = Math.max(6, running.filter((g) => g.myTurn).length);
+  const rest = running.length - shown;
+  const box = h('div', { className: 'matches' });
+  const more = rest > 1 && h('button', { className: 'link more', onclick: () => { allMatches = !allMatches; draw(); } });
+  const draw = () => {
+    box.replaceChildren(...running.slice(0, more && !allMatches ? shown : undefined).map(tile));
+    if (more) { more.textContent = allMatches ? 'Weniger zeigen' : `${rest} weitere zeigen`; more.setAttribute('aria-expanded', allMatches); }
+  };
+  draw();
+  return [box, more];
+}
 /** Duelle und Anfragen als Karten; hält auch die Zahl am Menüpunkt „Duelle“ aktuell. */
 let early = null; // beim Öffnen der App gleichzeitig mit dem Spieler geholt
 const duelData = () => Promise.all([rpc('get_games'), rpc('get_arena')]);
@@ -245,12 +260,15 @@ async function loadDuels() {
   const status = (g) => (g.done ? { won: 'Gewonnen', lost: 'Verloren', draw: 'Unentschieden' }[g.result] : g.myTurn ? 'Du bist dran!' : `${g.opponent.name} ist dran`);
   const card = (g) => h('a', { className: `card ${g.myTurn ? 'turn' : ''}`, href: `#/spiel/${g.id}` }, avatar(g.opponent.name, true, g.opponent.id),
     h('span', null, h('b', null, g.opponent.name), h('br'), h('span', { className: 'muted' }, status(g))), h('span', { className: 'score' }, `${g.mine} : ${g.theirs}`), icon('next'));
+  // Laufendes Duell als kleine Kachel, zwei nebeneinander
+  const tile = (g) => h('a', { className: 'card match', href: `#/spiel/${g.id}` }, avatar(g.opponent.name, true, g.opponent.id), h('b', null, g.opponent.name), h('span', { className: 'score' }, `${g.mine}:${g.theirs}`),
+    h('span', { className: `whose ${g.myTurn ? 'mine' : ''}` }, g.myTurn ? 'Du bist dran' : 'Gegner am Zug'));
   const running = games.filter((g) => !g.done).sort((a, b) => b.myTurn - a.myTurn);
   return {
     with: (id) => running.find((g) => g.opponent.id === id),
     arena,
     myTurn: running.filter((g) => g.myTurn).map(card),
-    running: running.map(card),
+    running: matches(running, tile),
     // Anfragen von Spielern, die zufällig mit dir verbunden wurden
     asked: arena.incoming.map((x) => h('div', { className: 'card turn' }, h('div', { className: 'friend' }, avatar(x.name, true, x.id), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'muted' }, `Stufe ${x.stage} · möchte ein Duell`))),
       h('div', { className: 'pair' }, h('button', { className: 'go', onclick: action(async () => go(`#/spiel/${await rpc('answer_random', { p_from: x.id, p_accept: true })}`)) }, 'Annehmen'),
@@ -785,11 +803,12 @@ async function duelsView() {
   draw();
   return [
     h('h1', null, 'Duelle'),
-    duels.asked, duels.running, pushCard(render),
+    duels.asked,
     arena.search
       ? h('div', { className: 'card friend' }, h('span', null, h('b', null, 'Gegner gesucht'), h('br'), h('span', { className: 'muted' }, arena.search === 'asked' ? 'Jemand ist gefragt. Nach dem Annehmen geht es los.' : 'Gerade ist niemand frei. Wir suchen weiter.')),
         h('button', { className: 'link', onclick: action(async () => { await rpc('cancel_random'); await render(); }) }, 'Abbrechen'))
       : h('p', null, h('button', { className: 'wide go', onclick: action(search) }, 'Zufälligen Gegner suchen')),
+    duels.running, pushCard(render),
     h('a', { className: `card check-link ${arena.friendRequests ? 'turn' : ''}`, href: '#/freunde' }, icon('friends'), h('span', null, h('b', null, 'Freunde'), h('br'), h('span', { className: 'muted' }, arena.friendRequests ? plural(arena.friendRequests, 'neue Anfrage', 'neue Anfragen') : arena.goal ? (arena.goal.done ? 'Wochenziel geschafft!' : `Wochenziel: ${num(arena.goal.sum)} von ${num(arena.goal.target)} Fragen`) : 'Lade jemanden ein')), icon('next')),
     inviteCard(),
     h('h2', null, 'Rangliste'),
