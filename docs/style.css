@@ -314,3 +314,4 @@ a.card.match:only-child { grid-column: 1 / -1; grid-template-columns: auto minma
 @media (max-width: 350px) { a.card.match { padding: .75rem .65rem .65rem; column-gap: .5rem; } .match b { font-size: .86rem; } .match .avatar { width: 2.3rem; height: 2.3rem; font-size: 1.05rem; } .whose { padding: .2rem .55rem; font-size: .8rem; } }
 .more { display: block; margin: -.2rem auto .6rem; }
 .tiles + .card { margin-top: 1.3rem; } .turn + .daily { margin-top: 1.3rem; }
+.tiles + .matches { margin-top: 1.3rem; } .matches + .daily { margin-top: 1.3rem; }

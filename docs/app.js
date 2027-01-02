@@ -267,7 +267,7 @@ async function loadDuels() {
   return {
     with: (id) => running.find((g) => g.opponent.id === id),
     arena,
-    myTurn: running.filter((g) => g.myTurn).map(card),
+    myTurn: matches(running.filter((g) => g.myTurn), tile),
     running: matches(running, tile),
     // Anfragen von Spielern, die zufällig mit dir verbunden wurden
     asked: arena.incoming.map((x) => h('div', { className: 'card turn' }, h('div', { className: 'friend' }, avatar(x.name, true, x.id), h('span', null, h('b', null, x.name), h('br'), h('span', { className: 'muted' }, `Stufe ${x.stage} · möchte ein Duell`))),
