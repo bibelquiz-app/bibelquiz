@@ -1,6 +1,7 @@
 import * as backend from './backend.js';
 import { books, categories, passage, topics } from './bibel.js';
 import { planLine, planView } from './leseplan.js';
+import { backgroundPicker, colorPicker, lookName } from './hintergrund.js';
 import { avatar, faceHead, faceReview, faceView, friendAvatar, loadFace } from './bild.js';
 import { canInstall, installCard, installed, installSteps, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
@@ -1126,6 +1127,8 @@ async function statsView() {
 }
 async function profileView() {
   const [b, team, left, push] = await Promise.all([rpc('get_badges'), user.role === 'admin' ? rpc('get_team') : null, rpc('reset_left'), loadPush(), fresh]);
+  const named = () => { look.querySelector('summary .muted').textContent = lookName(); };
+  const look = fold('aussehen', 'Aussehen', lookName(), colorPicker(named), h('h3', null, 'Hintergrund'), backgroundPicker(named), h('p', { className: 'small muted' }, 'Gilt auf diesem Gerät. „Automatisch“ richtet sich nach den Einstellungen deines Geräts.'));
   return [
     faceHead(user),
     left > 0 && resetNotice(left, () => render(), h('button', { className: 'danger', onclick: action(async () => { user.reading = await rpc('reset_readings'); toast('Zurückgesetzt. 7 Tage lang kannst du es bei der Bibellese wiederherstellen.'); await render(); }) }, 'Jetzt zurücksetzen')),
@@ -1150,6 +1153,7 @@ async function profileView() {
       form(null, async (v) => { await rpc('set_reviewer', { p_name: v.name, p_reviewer: true }); await render(); }, h('label', { htmlFor: 'rname' }, 'Spielername hinzufügen'), h('div', { className: 'inline' }, h('input', { id: 'rname', name: 'name', required: true, autocapitalize: 'none' }), h('button', null, 'Hinzufügen')), 'error')),
     canInstall() && h('p', null, h('a', { className: 'btn wide plain', href: '#/installieren' }, 'Als App aufs Gerät holen')),
     fold('mitteilungen', 'Mitteilungen', pushState(), pushSettings(push, user.role, render)),
+    look,
     fold('konto', 'Konto', '', h('p', null, user.email),
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: user.visible, onchange: async (e) => {
         const box = e.target;
@@ -1201,7 +1205,7 @@ function drawNav(active) {
   });
 }
 // Nicht aktualisieren, solange jemand etwas eintippt oder eine Rückfrage offen ist.
-const busy = () => document.querySelector('dialog') || [...app.querySelectorAll('input:not([type=radio], [type=checkbox]), textarea')].some((el) => el.value || el === document.activeElement);
+const busy = () => document.querySelector('dialog') || [...app.querySelectorAll('input:not([type=radio], [type=checkbox], [type=range]), textarea')].some((el) => el.value || el === document.activeElement);
 function poll(ms) {
   const timer = setInterval(() => { if (!document.hidden && !busy()) render({ quiet: true }); }, ms);
   cleanup.push(() => clearInterval(timer));
@@ -1220,6 +1224,7 @@ async function render(options) {
   cleanup.forEach((f) => f());
   cleanup = [];
   const hash = location.hash || '#/';
+  document.body.classList.toggle('still', hash.startsWith('#/spielen')); // beim Antworten soll sich nichts bewegen
   const invite = hash.match(/^#\/einladung\/([\w-]+)$/);
   const found = ROUTES.map(([re, ...rest]) => [hash.match(re), ...rest]).find((r) => r[0]);
   const reset = hash === '#/passwort' && user;
