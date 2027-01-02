@@ -20,7 +20,7 @@ const PAGES = {
   Freunde: [/^#\/freund/, ['Freunde einladen', 'Per Name hinzufügen', ['Duell starten', /^Duell/], 'Zum Duell', ['Freund angetippt', 'a.friend'], ['Bild groß angesehen', 'button.avatar'], 'Annehmen', 'Ablehnen', 'Freund entfernen']],
   'Deine Fragen': [/^#\/fragen$/, ['Frage vorschlagen', 'So gibt es Punkte', 'Überarbeiten', 'Fragen prüfen']],
   'Frage vorschlagen': [/^#\/frage\//, ['Zur Prüfung senden', ['Antworten vorschlagen lassen', '.suggest button'], ['Ähnliche Fragen angesehen', /^(Schon vorhandene|Weitere) Fragen/]]],
-  Bibellese: [/^#\/lesen$/, ['Als gelesen abhaken', ['Fragen zum Text', 'button.wide:not(.go, .plain)'], 'Eigene Frage einreichen', ['Buch in der Übersicht', 'button.book']]],
+  Bibellese: [/^#\/lesen$/, ['Als gelesen abhaken', ['Fragen zum Text', 'button.wide:not(.go, .plain)'], 'Eigene Frage einreichen', ['Buch in der Übersicht', 'button.book'], ['Frei lesen', /^Frei lesen$/], ['Leseplan', /^Leseplan$/], 'Plan beginnen', ['Im Plan: Stelle lesen', '.parts a'], ['Im Plan: Abschnitt abhaken', '.tick'], 'Alle als gelesen abhaken', 'Plan beenden', ['Im Plan: Fragen dazu', /Fragen? dazu beantworten$/], ['Im Plan: nächster Tag', /^Weiter mit Tag/], ['Mehr über den Plan', '.about summary']]],
   Profilbild: [/^#\/profilbild$/, ['Speichern', ['Symbol gewählt', '.symbols label'], ['Farbe gewählt', '.colors label'], ['Bild auswählen', '.file'], 'Verwenden', 'Eigenes Bild löschen']],
   Profil: [/^#\/profil$/, [['Profilbild ändern', '.change'], 'Statistik', 'Bücher meistern', 'Deine Antworten', 'Abzeichen', 'Mitteilungen', 'Konto', 'Als App aufs Gerät holen', 'Abmelden']],
   Statistik: [/^#\/statistik$/, ['Clever üben', 'Bereiche der Bibel', 'Themen', 'Nach Schwierigkeit', 'Duelle', 'Woher deine Punkte kommen']],

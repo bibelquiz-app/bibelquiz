@@ -1,5 +1,6 @@
 import * as backend from './backend.js';
 import { books, categories, passage, topics } from './bibel.js';
+import { planLine, planView } from './leseplan.js';
 import { avatar, faceHead, faceReview, faceView, friendAvatar, loadFace } from './bild.js';
 import { canInstall, installCard, installed, installSteps, installView } from './installieren.js';
 import { action, ask, form, h, icon, toast } from './lib.js';
@@ -301,7 +302,7 @@ function weekRow(days, says, tap) {
 function readingCard() {
   const { today, next, week, streak } = user.reading;
   const last = today.at(-1);
-  const text = last ? `Heute gelesen: ${place({ book: last.book, from: last.chapter })}` : next ? `Weiter mit ${place({ book: next.book, from: next.chapter })}` : 'Was hast du heute gelesen?';
+  const text = user.reading.plan ? planLine(user.reading.plan) : last ? `Heute gelesen: ${place({ book: last.book, from: last.chapter })}` : next ? `Weiter mit ${place({ book: next.book, from: next.chapter })}` : 'Was hast du heute gelesen?';
   if (!week) return entry('book', 'Bibellese', text, () => go('#/lesen')); // Datenbank noch ohne Update 21
   return h('a', { className: 'card daily reading', href: '#/lesen' },
     h('div', { className: 'foot' }, h('h2', null, 'Bibellese'), streak > 0 && h('span', { className: 'small muted' }, `${plural(streak, 'Tag', 'Tage')} in Folge`)),
@@ -665,6 +666,7 @@ function resetNotice(left, done, button) {
 }
 const dayMonth = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
 let chosenText = null;
+let readMode; // 'free' oder 'plan'
 async function readingView() {
   let info = user.reading;
   // Gleich zeigen, was bekannt ist, und nur bei Änderungen (neuer Tag, anderes Gerät) noch einmal zeichnen.
@@ -684,7 +686,7 @@ async function readingView() {
   const reset = h('div');
   const drawReset = (left) => reset.replaceChildren(left ? resetNotice(left, drawReset, h('a', { className: 'btn', href: '#/profil' }, 'Zum Profil'))
     : h('p', { className: 'center' }, h('button', { className: 'link', onclick: action(async () => {
-      if (await ask(`Bibellese zurücksetzen? ${info.chapters === 1 ? 'Dein abgehaktes Kapitel wird' : `Alle ${num(info.chapters)} abgehakten Kapitel werden`} entfernt, auch deine Lese-Serie und die Auszeichnung „Bibelleser“ beginnen von vorn. Zur Sicherheit musst du das danach noch in deinem Profil bestätigen. 7 Tage lang kannst du es wiederherstellen.`, 'Weiter')) { drawReset(await rpc('ask_reset', { p_on: true })); reset.scrollIntoView({ block: 'center' }); }
+      if (await ask(`Bibellese zurücksetzen? ${info.chapters === 1 ? 'Dein abgehaktes Kapitel wird' : `Alle ${num(info.chapters)} abgehakten Kapitel werden`} entfernt, auch deine Lese-Serie und die Auszeichnung „Bibelleser“ beginnen von vorn. Dein Leseplan bleibt. Zur Sicherheit musst du das danach noch in deinem Profil bestätigen. 7 Tage lang kannst du es wiederherstellen.`, 'Weiter')) { drawReset(await rpc('ask_reset', { p_on: true })); reset.scrollIntoView({ block: 'center' }); }
     }) }, 'Bibellese zurücksetzen')));
   const undo = h('div');
   const loadUndo = async () => {
@@ -732,9 +734,24 @@ async function readingView() {
   fill();
   const [left] = await Promise.all([rpc('reset_left'), map.load(), loadUndo()]);
   drawReset(left);
-  return [h('h1', null, 'Bibellese'), h('p', { className: 'muted' }, 'Was hast du heute gelesen?'),
-    h('div', { className: 'card' }, h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', from), h('label', null, 'bis', to)), box),
-    h('h2', null, 'Das hast du gelesen'), h('div', { className: 'card' }, facts, map.el), undo, reset];
+  const free = h('div', null, h('div', { className: 'card' }, h('div', { className: 'ref' }, h('label', null, 'Buch', book), h('label', null, 'Kapitel', from), h('label', null, 'bis', to)), box),
+    h('h2', null, 'Das hast du gelesen'), h('div', { className: 'card' }, facts, map.el), undo, reset);
+  const plan = h('div');
+  const title = h('h1', null, 'Bibellese');
+  let first;
+  try { first = await rpc('get_plan'); } catch { return [title, free]; } // Datenbank noch ohne Update 24
+  const changed = (reading, p) => {
+    info = reading ?? { ...info, plan: p && { day: p.day, left: p.left, finished: p.finished, days: p.days } };
+    user.reading = info;
+    if (reading) { load(); map.load(); }
+  };
+  const playPlan = async (day, text) => { again = () => playPlan(day, text); readingText = text; await startPlay('plan', { day }); };
+  plan.append(planView(first, changed, playPlan));
+  const pickMode = (value) => { readMode = value; free.hidden = value !== 'free'; plan.hidden = value !== 'plan'; };
+  pickMode(readMode ?? (first.day ? 'plan' : 'free'));
+  return [title,
+    h('div', { className: 'chips boards modes', role: 'group', 'aria-label': 'Art zu lesen' }, [['free', 'Frei lesen'], ['plan', 'Leseplan']].map(([value, text]) => h('label', null, h('input', { type: 'radio', name: 'mode', checked: value === readMode, onchange: () => pickMode(value) }), h('span', null, text)))),
+    free, plan];
 }
 
 // ---------- Duelle ----------
