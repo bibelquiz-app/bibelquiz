@@ -17,7 +17,11 @@
 [data-cat=zeit] { --cat: var(--zeit) } [data-cat=orte] { --cat: var(--orte) } [data-cat=natur] { --cat: var(--natur) } [data-cat=frauen] { --cat: var(--frauen) } [data-cat=familie] { --cat: var(--familie) } [data-cat=koenige] { --cat: var(--koenige) } [data-cat=wunder] { --cat: var(--wunder) } [data-cat=worte] { --cat: var(--worte) }
 
 * { box-sizing: border-box; }
-html { color-scheme: light; scrollbar-gutter: stable both-edges; }
+html { color-scheme: light; }
+/* Nur #rolle scrollt. Menü und Hinweise liegen daneben und können deshalb nicht mitwandern: position: fixed bleibt auf iPhones nach dem Scrollen oder Tippen manchmal hängen. */
+html, body { height: 100%; overflow: hidden; } body { position: relative; height: 100dvh; } @media (display-mode: standalone) { body { height: 100vh; } }
+#rolle { height: 100%; overflow: hidden auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; scrollbar-gutter: stable both-edges; }
+body::before { content: ''; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); } /* hinter Uhr und Akku */
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1rem/1.55 'Onest', 'Segoe UI', system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 main { max-width: 34rem; margin: 0 auto; padding: calc(1.25rem + env(safe-area-inset-top)) 1.1rem 8rem; outline: none; }
 main:focus-visible { outline: none; box-shadow: none; }
@@ -99,7 +103,7 @@ progress { appearance: none; display: block; width: 100%; height: 10px; border: 
 progress::-webkit-progress-bar { background: var(--soft); } progress::-webkit-progress-value { background: var(--cat); border-radius: 5px; } progress::-moz-progress-bar { background: var(--cat); border-radius: 5px; }
 form > p:last-child { margin: 1rem 0 0; } .card + button, button + .card { margin-top: .85rem; }
 
-nav { will-change: transform; position: fixed; left: 50%; bottom: max(.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(32rem, calc(100vw - 1.4rem)); background: var(--card); border-radius: 26px; padding: .4rem; display: flex; box-shadow: 0 2px 4px #10303a14, 0 12px 36px #10303a2e; }
+nav { position: absolute; z-index: 1; left: 0; right: 0; margin: 0 auto; bottom: max(.8rem, env(safe-area-inset-bottom)); width: min(32rem, calc(100vw - 1.4rem)); background: var(--card); border-radius: 26px; padding: .4rem; display: flex; box-shadow: 0 2px 4px #10303a14, 0 12px 36px #10303a2e; }
 nav[hidden] { display: none; }
 nav a { position: relative; flex: 1; min-width: 0; min-height: 56px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; color: var(--muted); text-decoration: none; font-weight: 500; font-size: .8125rem; line-height: 1.2; } nav svg { width: 1.5rem; height: 1.5rem; }
 .pill { position: absolute; top: .4rem; bottom: .4rem; left: .4rem; width: calc((100% - .8rem) / 3); border-radius: 20px; background: var(--soft); transform: translateX(calc(var(--at, 1) * 100%)); will-change: transform; }
@@ -110,7 +114,7 @@ nav a { position: relative; flex: 1; min-width: 0; min-height: 56px; border-radi
   nav svg { transition: transform .35s cubic-bezier(.32, .72, 0, 1); } nav a:active svg { transform: scale(.88); }
 }
 nav .n { position: absolute; top: .25rem; left: calc(50% + .5rem); background: var(--sun); color: var(--sun-ink); border-radius: 10px; min-width: 1.25rem; padding: 0 .3rem; text-align: center; font-size: .75rem; font-weight: 700; line-height: 1.25rem; }
-#toast { position: fixed; z-index: 2; left: 50%; bottom: 6.4rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: .8rem 1.3rem; border-radius: 20px; width: max-content; max-width: calc(100vw - 2rem); box-shadow: 0 8px 30px #10303a40; } #toast:empty { display: none; }
+#toast { position: absolute; z-index: 2; left: 50%; bottom: 6.4rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: .8rem 1.3rem; border-radius: 20px; width: max-content; max-width: calc(100vw - 2rem); box-shadow: 0 8px 30px #10303a40; } #toast:empty { display: none; }
 @media (min-width: 700px) { main { padding-top: 3.5rem; } }
 @media (max-width: 350px) { .mark { width: 1.45rem; height: 1.45rem; } .tile { font-size: 1.2rem; padding: 1rem; } .card { padding: 1.1rem; } }
 @media (prefers-reduced-motion: no-preference) { button.answer { transition: background .2s, transform .1s; } }

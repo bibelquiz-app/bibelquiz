@@ -12,6 +12,11 @@ const { rpc } = backend;
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
+// Der einzige Bereich, der scrollt. Fehlt er, stammt index.html noch aus dem Zwischenspeicher.
+const roll = document.getElementById('rolle') ?? h('div', { id: 'rolle' });
+if (!roll.isConnected) { app.before(roll); roll.append(app); }
+// Nach dem Tippen schiebt das iPhone die Seite nicht immer ganz zurück.
+addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches('input, textarea, select') && (scrollX || scrollY)) scrollTo(0, 0); }, 120));
 let user;
 let cleanup = [];
 let current = 0;
@@ -436,10 +441,10 @@ async function playView(id) {
   // Frage, alle Antworten und Lösung sollen zusammen auf den Bildschirm passen. Dafür werden nur Abstände enger,
   // die Schrift bleibt gleich. Reicht das nicht, rollt die Seite zur Lösung.
   const fit = () => {
-    const full = () => document.documentElement.scrollHeight > innerHeight;
+    const full = () => roll.scrollHeight > roll.clientHeight;
     page.className = 'play solved';
     if (full()) page.classList.add('close');
-    if (!full()) return scrollTo(0, 0);
+    if (!full()) return roll.scrollTo(0, 0);
     after.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   // Verlauf der Runde: ein Strich je Frage
@@ -1167,7 +1172,7 @@ async function render(options) {
     drawNav(active);
     if (options?.moved && pages.has(hash)) {
       app.replaceChildren(...pages.get(hash));
-      scrollTo(0, 0);
+      roll.scrollTo(0, 0);
       app.focus({ preventScroll: true });
       appear();
       quiet = true;
@@ -1188,7 +1193,7 @@ async function render(options) {
   // Hat sich nichts geändert oder tippt gerade jemand, bleibt die Seite stehen (kein Ruckeln beim Scrollen).
   if (!quiet || (page.innerHTML !== app.innerHTML && !busy())) app.replaceChildren(...page.childNodes);
   if (user && KEEP.includes(hash)) pages.set(hash, [...app.childNodes]);
-  if (!quiet) { if (options?.moved || options?.next) appear(); scrollTo(0, 0); app.focus({ preventScroll: true }); }
+  if (!quiet) { if (options?.moved || options?.next) appear(); roll.scrollTo(0, 0); app.focus({ preventScroll: true }); }
 }
 addEventListener('hashchange', () => {
   fresh = user && /^#\/(profil|lesen|duelle|freunde|fragen|)$/.test(location.hash) ? refreshUser().catch(() => {}) : null;
