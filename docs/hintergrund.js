@@ -29,10 +29,15 @@ function words(layer) {
 }
 
 const KEY = 'hintergrund', KEY_DEEP = 'hintergrund-staerke';
-const DEEP = { min: 2, max: 25, usual: 8 }; // Deckkraft in Prozent; stärker würden Texte ohne Kachel schwer lesbar
-const CHOICES = [['', 'Schlicht'], ['worte', 'Wörter']]; // weitere Hintergründe hier und in show() ergänzen
-let now = '', deep = DEEP.usual;
-try { now = CHOICES.find(([key]) => key === localStorage.getItem(KEY))?.[0] ?? ''; const n = Number(localStorage.getItem(KEY_DEEP)); if (n >= DEEP.min && n <= DEEP.max) deep = n; } catch { /* ohne Speicher bleibt es schlicht */ }
+const DEEP = { min: 2, max: 25, usual: 7 }; // Deckkraft in Prozent; stärker würden Texte ohne Kachel schwer lesbar
+const CHOICES = [['schlicht', 'Schlicht'], ['worte', 'Wörter']]; // weitere Hintergründe hier und in show() ergänzen
+let now = 'worte', deep = DEEP.usual; // so beginnt es für alle, die noch nichts gewählt haben
+try { 
+  const saved = localStorage.getItem(KEY), n = Number(localStorage.getItem(KEY_DEEP));
+  if (n >= DEEP.min && n <= DEEP.max) deep = n;
+  // Bis Update 29 hieß „schlicht“: nichts gespeichert. Wer den Regler schon bewegt hatte und dann zurückging, wollte es schlicht.
+  now = CHOICES.find(([key]) => key === saved)?.[0] ?? (n ? 'schlicht' : 'worte');
+} catch { /* ohne Speicher gilt die Voreinstellung */ }
 const shade = () => document.documentElement.style.setProperty('--deep', deep / 100);
 function show() {
   document.getElementById('worte')?.remove();
@@ -50,16 +55,16 @@ export const lookName = () => `${COLORS.find(([key]) => key === tone.get())?.[1]
 export const colorPicker = (changed) => h('div', { className: 'chips boards tones', role: 'group', 'aria-label': 'Farben' }, COLORS.map(([key, name]) => h('label', null,
   h('input', { type: 'radio', name: 'farbe', checked: key === tone.get(), onchange: () => { tone.set(key); changed(); } }), h('span', null, name))));
 export function backgroundPicker(changed) {
-  const slider = h('label', { className: 'deep', hidden: now === '' }, 'Wie deutlich?', h('input', { type: 'range', min: DEEP.min, max: DEEP.max, value: deep, 'aria-valuetext': `${deep} Prozent`,
+  const slider = h('label', { className: 'deep', hidden: now !== 'worte' }, 'Wie deutlich?', h('input', { type: 'range', min: DEEP.min, max: DEEP.max, value: deep, 'aria-valuetext': `${deep} Prozent`,
     oninput: (e) => { deep = Number(e.target.value); e.target.setAttribute('aria-valuetext', `${deep} Prozent`); shade(); },
-    onchange: () => { try { localStorage.setItem(KEY_DEEP, deep); } catch { /* gilt dann bis zum Schließen */ } } }),
+    onchange: () => { try { localStorage.setItem(KEY_DEEP, deep); localStorage.setItem(KEY, now); } catch { /* gilt dann bis zum Schließen */ } } }),
     h('span', { className: 'small muted ends', 'aria-hidden': 'true' }, h('span', null, 'kaum sichtbar'), h('span', null, 'kräftig')));
   return [h('div', { className: 'grounds', role: 'group', 'aria-label': 'Hintergrund' }, CHOICES.map(([key, name]) => h('label', null,
   h('input', { type: 'radio', name: 'ground', checked: key === now, onchange: () => {
     now = key;
-    try { if (key) localStorage.setItem(KEY, key); else localStorage.removeItem(KEY); } catch { /* gilt dann bis zum Schließen */ }
+    try { localStorage.setItem(KEY, key); } catch { /* gilt dann bis zum Schließen */ }
     show();
-    slider.hidden = key === '';
+    slider.hidden = key !== 'worte';
     changed();
   } }),
   h('span', { className: 'sample', 'aria-hidden': 'true' }, key === 'worte' && h('span', null, WORDS.slice(0, 7).map((line) => h('span', null, line.slice(0, 6).map((w) => h('bdi', null, w)))))), h('b', null, name)))), slider];
