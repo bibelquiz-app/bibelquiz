@@ -283,10 +283,10 @@ async function homeView() {
   return [
     h('header', { className: 'greet' }, h('h1', null, `Hallo ${user.name}`), !user.stats.answered && h('p', null, 'Bereit für deine erste Frage?'), levelBar()),
     readingCard(), // zuerst lesen, dann spielen
-    asked, myTurn,
     h('div', { className: 'tiles' },
       h('a', { className: 'tile', href: '#/solo' }, icon('play'), 'Allein spielen'),
       h('a', { className: 'tile sun', href: '#/duelle' }, icon('friends'), 'Duell spielen')),
+    asked, myTurn,
     dailyCard(),
     !user.hasApp && installCard(),
   ];
