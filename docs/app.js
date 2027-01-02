@@ -6,9 +6,10 @@ import { badge, loadPush, pushCard, pushSettings, pushState, refreshPush, startP
 import { wrongAnswers } from './vorschlaege.js';
 import { canRead, read, reads, setReading, stopReading } from './vorlesen.js';
 import { footer, imprintView, privacyView } from './rechtliches.js';
-import { counting, setCounting, startCounting } from './zaehlen.js';
+import * as use from './zaehlen.js'; // als Ganzes, damit eine ältere Datei aus dem Zwischenspeicher die App nicht anhält
 
 const { rpc } = backend;
+const { counting, setCounting, startCounting } = use;
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -1103,7 +1104,7 @@ async function profileView() {
         try { await rpc('set_visible', { p_on: box.checked }); user.visible = box.checked; } catch (err) { box.checked = !box.checked; toast(err.message); }
         box.disabled = false;
       } }), h('span', null, h('b', null, 'Für alle sichtbar'), h('br'), h('span', { className: 'small muted' }, 'In der Rangliste aller Spieler und als zufälliger Gegner'))),
-      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: counting(), onchange: (e) => setCounting(e.target.checked) }), h('span', null, h('b', null, 'Beim Verbessern helfen'), h('br'), h('span', { className: 'small muted' }, 'Auf diesem Gerät mitzählen, welche Knöpfe benutzt werden, ohne deinen Namen'))),
+      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: counting(), onchange: (e) => setCounting(e.target.checked) }), h('span', null, h('b', null, 'Beim Verbessern helfen'), h('br'), h('span', { className: 'small muted' }, 'Die App zählt mit, welche Knöpfe benutzt werden und wo Fehler auftreten. Dein Name wird dabei nicht gespeichert.'))),
       h('details', null, h('summary', null, 'E-Mail-Adresse ändern'),
       form(null, async (v) => { await backend.changeEmail(user.email, v); await render(); toast('Bitte bestätige die Änderung über die Links, die wir an beide Adressen geschickt haben.'); },
         h('label', null, 'Neue E-Mail-Adresse', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
@@ -1156,8 +1157,11 @@ const appear = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').match
 const pages = new Map();
 const TABS = ['#/', '#/duelle', '#/fragen', '#/profil'];
 const KEEP = [...TABS, '#/statistik', '#/meistern'];
+let shown = false; // war schon eine Seite zu sehen?
 async function render(options) {
   let quiet = options?.quiet === true;
+  const start = performance.now();
+  let failed = false;
   const nr = ++current;
   cleanup.forEach((f) => f());
   cleanup = [];
@@ -1175,13 +1179,16 @@ async function render(options) {
       roll.scrollTo(0, 0);
       app.focus({ preventScroll: true });
       appear();
+      use.pageWaited?.(start);
       quiet = true;
     }
     content = PUBLIC[hash] ? [backLink('#/', user ? 'Startseite' : 'Zur Anmeldung'), PUBLIC[hash]()] : reset ? resetView() : invite ? await inviteView(invite[1]) : !user ? authView() : found ? await found[1](...found[0].slice(1)) : await homeView();
   } catch (e) {
     if (nr !== current) return;
     if (e.login) { await turnOff(); await backend.logout(); user = null; return render(); }
+    use.crashed?.(e);
     if (quiet) { poll(30000); return; }
+    failed = true;
     content = h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), h('div', { className: 'row' }, h('button', { onclick: render }, 'Erneut versuchen'), h('a', { href: '#/' }, 'Zur Startseite')));
   }
   if (nr !== current || !content) return;
@@ -1194,6 +1201,7 @@ async function render(options) {
   if (!quiet || (page.innerHTML !== app.innerHTML && !busy())) app.replaceChildren(...page.childNodes);
   if (user && KEEP.includes(hash)) pages.set(hash, [...app.childNodes]);
   if (!quiet) { if (options?.moved || options?.next) appear(); roll.scrollTo(0, 0); app.focus({ preventScroll: true }); }
+  if (!quiet && !failed) { use.pageWaited?.(start, !shown); shown = true; }
 }
 addEventListener('hashchange', () => {
   fresh = user && /^#\/(profil|lesen|duelle|freunde|fragen|)$/.test(location.hash) ? refreshUser().catch(() => {}) : null;

@@ -27,10 +27,12 @@ const MESSAGES = {
   same_password: 'Das ist dein bisheriges Passwort. Bitte wähle ein neues.',
   signup_disabled: 'Neue Anmeldungen sind gerade nicht möglich.',
 };
+// Safari nennt es „Load failed“, Chrome „Failed to fetch“, Firefox „NetworkError“.
+const isOffline = (error) => !error.status && (error.name === 'AuthRetryableFetchError' || /fetch|load failed|network/i.test(error.message ?? ''));
 function check({ data, error }) {
   if (!error) return data;
   // Die Bibliothek meldet auch Serverfehler (Status 5xx) als "RetryableFetchError"; nur ohne Status fehlt wirklich die Verbindung.
-  const offline = !error.status && (error.name === 'AuthRetryableFetchError' || /fetch/i.test(error.message ?? ''));
+  const offline = isOffline(error);
   const mailFailed = error.status === 504 || /sending .*email/i.test(error.message ?? '');
   const text = error.code === 'P0001' ? error.message : MESSAGES[error.code]
     ?? (offline ? 'Keine Verbindung. Bitte prüfe dein Internet.'
@@ -41,7 +43,14 @@ function check({ data, error }) {
 }
 
 /** Ruft eine Funktion der Datenbank auf (siehe supabase/datenbank.sql, Abschnitt "Schnittstelle"). */
-export const rpc = async (name, args) => check(await call(name, args));
+export const rpc = async (name, args) => {
+  const start = performance.now();
+  const result = await call(name, args);
+  if (name !== 'count_use') watch.call?.(name, start, result.error && (isOffline(result.error) ? 'keine Verbindung' : result.error.code));
+  return check(result);
+};
+/** Hier hängt sich zaehlen.js ein, um Fehler und Wartezeiten zu zählen. */
+export const watch = {};
 
 /** Ist auf diesem Gerät jemand angemeldet? */
 export const signedIn = async () => !!(await auth.getSession()).data.session;

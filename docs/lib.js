@@ -21,10 +21,11 @@ export function toast(text) {
 }
 
 /** Klick-Aktion: sperrt den Knopf, solange sie läuft, und zeigt Fehler an. */
+export const faults = {}; // zaehlen.js hört hier mit, damit Programmfehler nicht nur als kurzer Hinweis erscheinen
 export const action = (fn) => async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
-  try { await fn(); } catch (e) { toast(e.message); } finally { button.disabled = false; }
+  try { await fn(); } catch (e) { faults.seen?.(e); toast(e.message); } finally { button.disabled = false; }
 };
 
 /** Formular mit Fehlerzeile; fn erhält die Feldwerte. */
@@ -35,7 +36,7 @@ export function form(props, fn, ...children) {
     const button = event.submitter;
     if (button) button.disabled = true;
     error.textContent = '';
-    try { await fn(Object.fromEntries(new FormData(event.target)), event.submitter?.value); } catch (e) { error.textContent = e.message; } finally { if (button) button.disabled = false; }
+    try { await fn(Object.fromEntries(new FormData(event.target)), event.submitter?.value); } catch (e) { faults.seen?.(e); error.textContent = e.message; } finally { if (button) button.disabled = false; }
   } }, ...children.map((c) => (c === 'error' ? error : c)));
 }
 
