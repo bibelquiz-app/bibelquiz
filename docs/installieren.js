@@ -24,7 +24,8 @@ const install = action(async () => {
   changed();
 });
 
-const hidden = () => { try { return localStorage.getItem('installieren') === 'nein'; } catch { return false; } };
+// „Nicht jetzt“ gilt einen Tag. Gemerkt ist der Zeitpunkt; das frühere „nein“ zählt nicht mehr.
+const hidden = () => { try { const ago = Date.now() - Number(localStorage.getItem('installieren') ?? NaN); return ago >= 0 && ago < 24 * 3600000; } catch { return false; } };
 /** Karte für die Startseite. */
 export function installCard() {
   if (!canInstall() || hidden()) return null;
@@ -33,7 +34,7 @@ export function installCard() {
     if (done) { box.remove(); return; }
     box.replaceChildren(h('img', { src: 'icon-192.png', alt: '' }), h('div', null, h('b', null, 'Als App aufs Gerät'), h('p', { className: 'small muted' }, 'Mit eigenem Symbol und ohne Browserleiste')),
       h('div', { className: 'row' }, offer ? h('button', { className: 'go', onclick: install }, 'Installieren') : h('a', { className: 'btn go', href: '#/installieren' }, 'So geht’s'),
-        h('button', { className: 'link', onclick: () => { try { localStorage.setItem('installieren', 'nein'); } catch { /* dann eben nur bis zum Neuladen */ } box.remove(); } }, 'Nicht jetzt')));
+        h('button', { className: 'link', onclick: () => { try { localStorage.setItem('installieren', String(Date.now())); } catch { /* dann eben nur bis zum Neuladen */ } box.remove(); } }, 'Nicht jetzt')));
   };
   changed = draw;
   draw();

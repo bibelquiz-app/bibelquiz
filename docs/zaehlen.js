@@ -12,7 +12,7 @@ export const setCounting = (on) => { try { if (on) localStorage.removeItem(KEY);
 
 // Je Seite: Adresse und Knöpfe. Ein Knopf ist sein Textanfang oder [Name, CSS-Auswahl oder Muster für den Text].
 const PAGES = {
-  Startseite: [/^(#\/)?$/, ['Allein spielen', 'Duell spielen', 'Tagesrunde', ['Verpassten Tag nachholen', '.week button'], 'Bibellese', 'Wiederholen', ['Stufenbalken', '.level'], ['Profilkreis', '.to-profile']]],
+  Startseite: [/^(#\/)?$/, ['Allein spielen', 'Duell spielen', 'Tagesrunde', ['Verpassten Tag nachholen', '.week button'], ['Bibellese', '.reading'], ['Stufenbalken', '.level'], ['Profilkreis', '.to-profile']]],
   'Allein spielen': [/^#\/solo$/, ['Los geht’s', ['Schwierigkeit gewählt', '.seg label'], ['Kategorien-Stift', '.pen'], ['Kategorie gewählt', '.list label'], 'Wie ergibt sich die Schwierigkeit?', 'Gemischt', 'Falsche', 'Gemerkte', 'Wie weit kommst du?']],
   Frage: [/^#\/spielen\//, ['Überspringen', 'Vorlesen', ['Runde beenden', '.qtop .back'], 'Merken', 'Gute Frage', 'Fehler melden', ['Bei Bibleserver nachlesen', '.verse a']]],
   Ergebnis: [/^#\/spiel\//, ['Noch eine Runde', 'Nochmal versuchen', 'Revanche', ['Fertig', 'a.btn[href="#/"]'], ['Nächste Runde im Duell', '.go[href^="#/spielen"]'], 'Fragen und Lösungen', ['Kästchen einer Frage', 'button.mark'], 'Freunde einladen', 'Eigene Frage zum Text einreichen', 'Duell aufgeben', ['Bei Bibleserver nachlesen', '.verse a']]],

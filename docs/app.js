@@ -260,17 +260,14 @@ async function homeView() {
   if (pendingInvite()) { location.replace(`#/einladung/${pendingInvite()}`); return null; }
   const [{ asked, myTurn, arena }] = await Promise.all([loadDuels(), fresh]);
   poll(20000);
-  const { today, next } = user.reading;
-  const last = today.at(-1);
   return [
     h('header', { className: 'greet' }, h('h1', null, `Hallo ${user.name}`), !user.stats.answered && h('p', null, 'Bereit für deine erste Frage?'), levelBar()),
+    readingCard(), // zuerst lesen, dann spielen
     asked, myTurn,
     h('div', { className: 'tiles' },
       h('a', { className: 'tile', href: '#/solo' }, icon('play'), 'Allein spielen'),
       h('a', { className: 'tile sun', href: '#/duelle' }, icon('friends'), 'Duell spielen')),
     dailyCard(),
-    entry('book', 'Bibellese', last ? `Heute gelesen: ${place({ book: last.book, from: last.chapter })}` : next ? `Weiter mit ${place({ book: next.book, from: next.chapter })}` : 'Was hast du heute gelesen?', () => go('#/lesen')),
-    entry('bookmark', 'Wiederholen', user.review.all ? plural(user.review.all, 'Frage wartet auf dich', 'Fragen warten auf dich') : 'Nichts offen. Übe mit neuen Fragen', action(startTraining)),
     !user.hasApp && installCard(),
   ];
 }
@@ -288,21 +285,37 @@ const levelBar = () => {
 const entry = (symbol, title, text, onclick) => h('button', { className: 'card check-link', onclick }, icon(symbol), h('span', null, h('b', null, title), h('br'), h('span', { className: 'muted' }, text)), icon('next'));
 const themeName = (t) => (t ? books[t - 1]?.name.replace(' ', '\u00a0') ?? catName(t) : '');
 const dailyTitle = (t) => (t ? `Tagesrunde: ${themeName(t)}` : 'Tagesrunde');
+/** Montag bis Sonntag mit einem Kreis je Tag. says: was ein Zustand bedeutet; tap liefert bei antippbaren Tagen die Aktion. */
+function weekRow(days, says, tap) {
+  const now = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  return h('ol', { className: 'week' }, days.map((x) => {
+    const date = new Date(`${x.day}T12:00`);
+    const inner = [h('span', { 'aria-hidden': 'true' }, date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2)), h('i', { 'aria-hidden': 'true' }, x.state === 'missed' ? icon('redo') : ['done', 'late'].includes(x.state) && icon('tick'))];
+    const label = `${date.toLocaleDateString('de-DE', { weekday: 'long' })}: ${says[x.state]}`;
+    const onclick = tap?.(x);
+    return h('li', { className: `${x.state}${x.day === now ? ' now' : ''}` }, onclick ? h('button', { 'aria-label': label, onclick }, inner) : h('span', { role: 'img', 'aria-label': label }, inner));
+  }));
+}
+/** Bibellese dieser Woche; die ganze Karte führt zur Bibellese. */
+function readingCard() {
+  const { today, next, week, streak } = user.reading;
+  const last = today.at(-1);
+  const text = last ? `Heute gelesen: ${place({ book: last.book, from: last.chapter })}` : next ? `Weiter mit ${place({ book: next.book, from: next.chapter })}` : 'Was hast du heute gelesen?';
+  if (!week) return entry('book', 'Bibellese', text, () => go('#/lesen')); // Datenbank noch ohne Update 21
+  return h('a', { className: 'card daily reading', href: '#/lesen' },
+    h('div', { className: 'foot' }, h('h2', null, 'Bibellese'), streak > 0 && h('span', { className: 'small muted' }, `${plural(streak, 'Tag', 'Tage')} in Folge`)),
+    weekRow(week, { done: 'gelesen', none: 'nicht gelesen', open: 'heute noch offen', next: 'kommt noch' }),
+    h('div', { className: 'head' }, icon('book'), h('span', { className: 'muted' }, text), icon('next')));
+}
 /** Die Woche mit allen Tagen und darunter die Runde von heute. Verpasste Tage dieser Woche lassen sich antippen und nachholen. */
 function dailyCard() {
   const d = user.daily; // null, solange heute noch nicht begonnen
   const start = (day) => action(async () => { readingText = null; await startPlay('daily', day ? { day } : {}); });
   const says = { done: 'gespielt', late: 'nachgeholt', missed: 'nachholen', open: 'heute noch offen', next: 'kommt noch', none: 'vor deiner Anmeldung' };
-  const now = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
-  const week = user.week.map((x) => {
-    const date = new Date(`${x.day}T12:00`);
-    const inner = [h('span', { 'aria-hidden': 'true' }, date.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2)), h('i', { 'aria-hidden': 'true' }, x.state === 'missed' ? icon('redo') : ['done', 'late'].includes(x.state) && icon('tick'))];
-    const label = `${date.toLocaleDateString('de-DE', { weekday: 'long' })}: ${says[x.state]}`;
-    return h('li', { className: `${x.state}${x.day === now ? ' now' : ''}` }, x.state === 'missed' ? h('button', { 'aria-label': label, onclick: start(x.day) }, inner) : h('span', { role: 'img', 'aria-label': label }, inner));
-  });
+  const week = weekRow(user.week, says, (x) => x.state === 'missed' && start(x.day));
   return h('section', { className: `card daily ${d?.done ? '' : 'open'}` },
     h('div', { className: 'foot' }, h('h2', null, 'Deine Woche'), user.streak > 0 && h('span', { className: 'small muted' }, `${plural(user.streak, 'Tag', 'Tage')} in Folge`)),
-    h('ol', { className: 'week' }, week),
+    week,
     h('button', { className: 'head', onclick: start() }, icon('sun'), h('span', null, h('b', null, dailyTitle(user.theme)), h('br'), h('span', { className: 'muted' }, !d ? '5 Fragen warten auf dich' : d.done ? `${d.correct} von ${d.of} richtig` : 'Angefangen. Spiel sie zu Ende!')),
       d?.done ? h('span', { className: 'ok' }, icon('tick')) : icon('next')));
 }
